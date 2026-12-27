@@ -20,6 +20,7 @@ test('online chests follow server damage, destruction and respawn for each clien
     assert.ok(chest instanceof THREE.Group)
     assert.equal(chest.position.x, 2)
     assert.equal(chest.position.z, 3)
+    assert.ok(chest.getObjectByName('chest-ripples') instanceof THREE.Mesh)
     const health = chest.children.at(-1)
     assert.ok(health instanceof THREE.Group)
     assert.equal(health.children.filter((piece) => piece.visible).length, 3)
@@ -32,6 +33,10 @@ test('online chests follow server damage, destruction and respawn for each clien
   update(0.1, 1)
   for (const chest of initialMeshes) {
     assert.equal(chest.position.x, 5)
+    const ripples = chest.getObjectByName('chest-ripples')
+    assert.ok(ripples instanceof THREE.Mesh)
+    assert.ok(ripples.material instanceof THREE.ShaderMaterial)
+    assert.equal(ripples.material.uniforms.time.value, 1)
     assert.equal(chest.children.at(-1)!.children.filter((piece) => piece.visible).length, 1)
   }
 
@@ -65,12 +70,21 @@ test('online chest disposal removes active explosions and shared resources', () 
   const chest = scene.children[1]
   const body = chest.children[0]
   assert.ok(body instanceof THREE.Mesh)
+  const ripples = chest.getObjectByName('chest-ripples')
+  assert.ok(ripples instanceof THREE.Mesh)
+  assert.ok(ripples.material instanceof THREE.Material)
   let geometryDisposed = false
+  let rippleGeometryDisposed = false
+  let rippleMaterialDisposed = false
   body.geometry.addEventListener('dispose', () => { geometryDisposed = true })
+  ripples.geometry.addEventListener('dispose', () => { rippleGeometryDisposed = true })
+  ripples.material.addEventListener('dispose', () => { rippleMaterialDisposed = true })
   chests.delete('first')
   client.update(chests, camera, 0, 1)
   assert.equal(scene.children.length, 2)
   client.dispose()
   assert.equal(scene.children.length, 0)
   assert.equal(geometryDisposed, true)
+  assert.equal(rippleGeometryDisposed, true)
+  assert.equal(rippleMaterialDisposed, true)
 })

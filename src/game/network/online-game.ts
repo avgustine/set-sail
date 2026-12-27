@@ -1,13 +1,14 @@
 import * as THREE from 'three'
 import { en } from '../../assets/strings/en'
 import { createControls, type ControlMode } from '../controls'
-import { DEFAULT_SHIP_CLASS, getShipStage } from '../entities/ship-classes'
+import { createImpactEffects, DESTRUCTION_DURATION, EXPLOSION_DURATION } from '../entities/impact-effects'
+import { DEFAULT_SHIP_CLASS } from '../entities/ship-classes'
 import { createShipFactory } from '../entities/ships'
-import type { ShipState } from '../simulation'
 import { createLeaderboard } from '../ui/leaderboard'
 import { floatShip } from '../world/water'
 import { createWorld } from '../world/world'
-import { SHIP_DESTROYED_CODE, type OceanRoom } from './ocean'
+import { createShipWakes } from '../world/ship-wakes'
+import { SHIP_DESTROYED_CODE, type OceanImpact, type OceanRoom } from './ocean'
 import { createOnlineChests } from './online-chests'
 import { createOnlineGold } from './online-gold'
 import { createOnlineProjectiles } from './online-projectiles'
@@ -29,6 +30,7 @@ export function startOnlineGame(
     return false
   }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+  renderer.localClippingEnabled = true
   renderer.setSize(window.innerWidth, window.innerHeight)
   renderer.domElement.setAttribute('aria-label', en.onlineCanvasLabel)
 
@@ -58,26 +60,30 @@ export function startOnlineGame(
   container.append(game)
 
   const weather = createOnlineWeather()
-  const world = createWorld(renderer, true, weather.sample)
+  const world = createWorld(renderer, weather.sample, weather.appearanceAt)
   const createShip = createShipFactory()
-  const state: ShipState = {
-    shipClass: DEFAULT_SHIP_CLASS, x: 0, z: 0, angle: 0, gold: 0,
-    health: getShipStage(DEFAULT_SHIP_CLASS, 0).maxHealth,
-  }
-  const player = createShip(state.shipClass, false)
+  const state = { x: 0, z: 0, angle: 0 }
+  const player = createShip(DEFAULT_SHIP_CLASS, false)
   player.mesh.visible = false
   world.scene.add(player.mesh)
   const otherShips = createOnlineShips(game, world.scene, world.camera, createShip)
+  const wakes = createShipWakes(world.scene)
+  const impacts = createImpactEffects(world.scene)
   const gold = createOnlineGold(world.scene)
   const chests = createOnlineChests(world.scene)
-  const projectiles = createOnlineProjectiles(world.scene)
+  const projectiles = createOnlineProjectiles(world.scene, (ownerId) => {
+    if (ownerId === room.sessionId) player.playShot()
+    else otherShips.playShot(ownerId)
+  })
   const leaderboardScore = { gold: 0 }
   const leaderboard = createLeaderboard(game, nickname, leaderboardScore, room.sessionId)
   let ended = false
   let frameId = 0
   let clearFireFeedbackAt = 0
+  let destroyedAt: number | undefined
+  let destructionDuration = DESTRUCTION_DURATION
   const controls = createControls(mode, renderer.domElement, world.camera, state, () => {
-    if (ended || !room.state?.players?.has(room.sessionId)) return
+    if (ended || destroyedAt !== undefined || !room.state?.players?.has(room.sessionId)) return
     room.send('move', controls.getMovement())
     room.send('fire')
   })
@@ -92,6 +98,8 @@ export function startOnlineGame(
     gold.dispose()
     chests.dispose()
     projectiles.dispose()
+    wakes.dispose()
+    impacts.dispose()
     world.dispose()
     renderer.dispose()
     renderer.forceContextLoss()
@@ -103,36 +111,67 @@ export function startOnlineGame(
   exit.addEventListener('click', () => finish())
   room.onError((code, message) => {
     console.error('Game server error:', code, message)
-    finish(en.onlineDisconnected)
+    if (destroyedAt === undefined) finish(en.onlineDisconnected)
+  })
+  room.onMessage('projectile_hit', (event: OceanImpact) => {
+    if (ended) return
+    const time = performance.now() / 1000
+    impacts.hit(event.x, event.z, time)
+    if (event.targetType !== 'ship' || event.destruction === null) return
+    const isOwn = event.targetId === room.sessionId
+    let target = isOwn ? player : otherShips.getShip(event.targetId)
+    if (!target || !target.mesh.visible) {
+      target = createShip(DEFAULT_SHIP_CLASS, !isOwn)
+      target.updateStageByIndex(event.ship.stage)
+      target.mesh.scale.setScalar(event.ship.scale)
+      target.mesh.position.set(event.ship.x, 0, event.ship.z)
+      floatShip(target.mesh, event.ship.angle, time)
+    }
+    if (event.destruction === 'sinking') impacts.sink(target.mesh)
+    else impacts.explode(target.mesh)
+    if (isOwn) {
+      destroyedAt = performance.now()
+      destructionDuration = event.destruction === 'sinking' ? DESTRUCTION_DURATION : EXPLOSION_DURATION
+      player.mesh.visible = false
+      status.textContent = en.onlineShipDestroyed
+      const targetState = room.state?.players?.get(room.sessionId)
+      health.textContent = targetState ? `${en.health}: 0 / ${targetState.maxHealth}` : `${en.health}: 0`
+    } else {
+      const remote = otherShips.getShip(event.targetId)
+      if (remote) remote.mesh.visible = false
+    }
   })
   room.onMessage('fire_rejected', (message: { reason: string }) => {
     fireFeedback.textContent = message.reason === 'cooldown' ? en.onlineReloading : en.onlineFireUnavailable
     clearFireFeedbackAt = performance.now() + 1000
   })
   room.onMessage('game_over', (message: { reason: string }) => {
-    if (message.reason === 'ship_destroyed') finish(en.onlineShipDestroyed)
+    if (message.reason === 'ship_destroyed' && destroyedAt === undefined) finish(en.onlineShipDestroyed)
   })
-  room.onLeave((code) => finish(code === SHIP_DESTROYED_CODE ? en.onlineShipDestroyed : en.onlineDisconnected))
+  room.onLeave((code) => {
+    if (destroyedAt !== undefined && code === SHIP_DESTROYED_CODE) return
+    finish(code === SHIP_DESTROYED_CODE ? en.onlineShipDestroyed : en.onlineDisconnected)
+  })
 
   let previous = performance.now()
   const started = previous
   let nextInput = 0
   let nextLeaderboardUpdate = 0
   function frame(now: number): void {
-    const delta = Math.min((now - previous) / 1000, 0.05)
+    const elapsed = (now - previous) / 1000
+    const delta = Math.min(elapsed, 0.05)
     const time = now / 1000
     previous = now
     const players = room.state?.players
     const coins = room.state?.coins
     if (coins) gold.update(coins, time)
     if (room.state?.chests) chests.update(room.state.chests, world.camera, delta, time)
-    if (room.state?.projectiles) projectiles.update(room.state.projectiles, delta, time)
     if (clearFireFeedbackAt && now >= clearFireFeedbackAt) {
       fireFeedback.textContent = ''
       clearFireFeedbackAt = 0
     }
     const own = players?.get(room.sessionId)
-    if (own && players) {
+    if (own && players && destroyedAt === undefined) {
       if (!player.mesh.visible) {
         state.x = own.x
         state.z = own.z
@@ -146,6 +185,7 @@ export function startOnlineGame(
         nextInput = now + 50
       }
       player.updateStageByIndex(own.stage)
+      player.updateShot(delta)
       player.mesh.scale.setScalar(own.scale)
       player.mesh.position.set(state.x, 0, state.z)
       floatShip(player.mesh, state.angle, time)
@@ -164,6 +204,13 @@ export function startOnlineGame(
         nextLeaderboardUpdate = time + 0.25
       }
       otherShips.update(players, room.sessionId, delta, time)
+      wakes.track(room.sessionId, state.x, state.z, own.scale, delta)
+      for (const [id, other] of players) {
+        if (id === room.sessionId) continue
+        const remote = otherShips.getShip(id)
+        if (remote?.mesh.visible) wakes.track(id, remote.mesh.position.x, remote.mesh.position.z, other.scale, delta)
+      }
+      if (room.state?.projectiles) projectiles.update(room.state.projectiles, delta, time)
     }
     const serverWeather = room.state?.weather
     if (serverWeather) {
@@ -178,6 +225,12 @@ export function startOnlineGame(
     } else if (own) {
       console.error('Server did not provide weather state')
       finish(en.onlineWeatherUnavailable)
+      return
+    }
+    impacts.update(elapsed)
+    wakes.update(elapsed, time)
+    if (destroyedAt !== undefined && now - destroyedAt >= destructionDuration * 1000) {
+      finish(en.onlineShipDestroyed)
       return
     }
     renderer.render(world.scene, world.camera)

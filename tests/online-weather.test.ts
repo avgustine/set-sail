@@ -21,11 +21,17 @@ test('online weather matches server vectors at zone boundaries and during transi
     assert.deepEqual([...late.distributionAt(x, z)], expected)
     assert.deepEqual(first.sample(x, z, 0), late.sample(x, z, 500))
   }
-  assert.deepEqual(first.sample(-40, 80, 0), { cloudiness: 0.5, raininess: 0.5 })
+  assert.deepEqual(first.sample(-40, 80, 0), {
+    cloudiness: 0.5, raininess: 0.5, cloudRed: 1, cloudGreen: 1, cloudBlue: 1,
+  })
   first.update({ ...snapshot, progress: 0 })
-  assert.deepEqual(first.sample(-40, 80, 0), { cloudiness: 1, raininess: 1 })
+  assert.deepEqual(first.sample(-40, 80, 0), {
+    cloudiness: 1, raininess: 1, cloudRed: 1, cloudGreen: 1, cloudBlue: 1,
+  })
   first.update({ ...snapshot, progress: 1 })
-  assert.deepEqual(first.sample(-40, 80, 0), { cloudiness: 0, raininess: 0 })
+  assert.deepEqual(first.sample(-40, 80, 0), {
+    cloudiness: 0, raininess: 0, cloudRed: 1, cloudGreen: 1, cloudBlue: 1,
+  })
 })
 
 test('online weather rejects missing, invalid or unsupported server conditions', () => {
@@ -36,8 +42,11 @@ test('online weather rejects missing, invalid or unsupported server conditions',
   }
   assert.throws(() => weather.update({ ...snapshot, weights: new Map() }), /positive weight/)
   assert.throws(() => weather.update({ ...snapshot, weights: new Map([['fog', 1]]) }), /Unsupported.*fog/)
+  assert.throws(() => weather.update({ ...snapshot, weights: new Map([['__proto__', 1]]) }), /Unsupported.*__proto__/)
   assert.throws(() => weather.update({ ...snapshot, progress: NaN }), /Invalid weather snapshot/)
   assert.throws(() => weather.update({ ...snapshot, zoneSize: 0 }), /Invalid weather snapshot/)
   weather.update({ ...snapshot, weights: new Map([['fog', 0], ['overcast', 1]]) })
-  assert.deepEqual(weather.sample(0, 0, 0), { cloudiness: 1, raininess: 0 })
+  assert.deepEqual(weather.sample(0, 0, 0), {
+    cloudiness: 1, raininess: 0, cloudRed: 1, cloudGreen: 1, cloudBlue: 1,
+  })
 })

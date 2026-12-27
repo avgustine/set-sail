@@ -22,6 +22,20 @@ export interface OceanProjectile {
   angle: number
 }
 
+export type OceanImpact = {
+  targetType: 'chest'
+  targetId: string
+  x: number
+  z: number
+} | {
+  targetType: 'ship'
+  targetId: string
+  x: number
+  z: number
+  destruction: 'sinking' | 'explosion' | null
+  ship: Pick<OceanPlayer, 'x' | 'z' | 'angle' | 'scale' | 'stage'>
+}
+
 export interface OceanCoin {
   x: number
   z: number

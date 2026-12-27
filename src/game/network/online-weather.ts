@@ -1,4 +1,5 @@
 import type { WeatherConditions, WeatherSampler } from '../weather/conditions.ts'
+import { getWeatherProfile, mixWeatherAppearance } from '../weather/profiles.ts'
 import type { OceanWeather } from './ocean'
 
 // Keep this calculation aligned with the server's weather snapshot algorithm.
@@ -40,7 +41,7 @@ export function createOnlineWeather() {
       if (!Number.isFinite(weight) || weight < 0 || weight > 1) {
         throw new Error(`Invalid weather weight: ${name}`)
       }
-      if (weight > 0 && name !== 'sunny' && name !== 'overcast' && name !== 'rain') {
+      if (weight > 0 && !getWeatherProfile(name)) {
         throw new Error(`Unsupported server weather: ${name}`)
       }
     }
@@ -80,9 +81,26 @@ export function createOnlineWeather() {
 
   const sample: WeatherSampler = (x, z): WeatherConditions => {
     const distribution = sampleDistribution(x, z)
-    const raininess = distribution.get('rain') ?? 0
-    return { cloudiness: (distribution.get('overcast') ?? 0) + raininess, raininess }
+    let cloudiness = 0
+    let raininess = 0
+    let cloudRed = 0
+    let cloudGreen = 0
+    let cloudBlue = 0
+    for (const [name, weight] of distribution) {
+      const profile = getWeatherProfile(name)
+      if (!profile) throw new Error(`Unsupported server weather: ${name}`)
+      cloudiness += profile.cloudiness * weight
+      raininess += profile.raininess * weight
+      cloudRed += profile.cloudColor.r * weight
+      cloudGreen += profile.cloudColor.g * weight
+      cloudBlue += profile.cloudColor.b * weight
+    }
+    return { cloudiness, raininess, cloudRed, cloudGreen, cloudBlue }
   }
 
-  return { update, sample, distributionAt: (x: number, z: number) => sampleDistribution(x, z) }
+  return {
+    update, sample,
+    distributionAt: (x: number, z: number) => sampleDistribution(x, z),
+    appearanceAt: (x: number, z: number) => mixWeatherAppearance(sampleDistribution(x, z)),
+  }
 }

@@ -1,13 +1,17 @@
 import * as THREE from 'three'
-import type { MovementInput, ShipState } from './simulation'
-
 export type ControlMode = 'keyboard' | 'mouse'
+
+interface MovementInput {
+  forward: number
+  turn: number
+  aimAngle?: number
+}
 
 export function createControls(
   mode: ControlMode,
   canvas: HTMLCanvasElement,
   camera: THREE.Camera,
-  state: ShipState,
+  state: { x: number, z: number, angle: number },
   shoot?: () => void,
 ) {
   const keys = new Set<string>()

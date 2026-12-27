@@ -1,9 +1,8 @@
 import * as THREE from 'three'
-import { WORLD_HALF_SIZE } from '../simulation.ts'
-import { sampleWeatherAt, type WeatherSampler } from './conditions.ts'
+import type { WeatherSampler } from './conditions.ts'
 import type { WeatherEffect, WeatherFrame } from './types.ts'
 
-export function createClouds(scene: THREE.Scene, followPlayer = false, sampleWeather: WeatherSampler = sampleWeatherAt): WeatherEffect {
+export function createClouds(scene: THREE.Scene, sampleWeather: WeatherSampler): WeatherEffect {
   const canvas = document.createElement('canvas')
   canvas.width = 256
   canvas.height = 128
@@ -25,7 +24,7 @@ export function createClouds(scene: THREE.Scene, followPlayer = false, sampleWea
   texture.colorSpace = THREE.SRGBColorSpace
   const clouds: { sprite: THREE.Sprite; x: number; z: number; phase: number }[] = []
 
-  const cloudRadius = Math.ceil(WORLD_HALF_SIZE / 18) + 1
+  const cloudRadius = 8
   const gridSize = (cloudRadius * 2 + 1) * 18
   for (let row = -cloudRadius; row <= cloudRadius; row++) {
     for (let column = -cloudRadius; column <= cloudRadius; column++) {
@@ -44,11 +43,13 @@ export function createClouds(scene: THREE.Scene, followPlayer = false, sampleWea
 
   function update({ x, z, weatherTime: time }: WeatherFrame): void {
     for (const cloud of clouds) {
-      const shiftX = followPlayer ? Math.round((x - cloud.x) / gridSize) * gridSize : 0
-      const shiftZ = followPlayer ? Math.round((z - cloud.z) / gridSize) * gridSize : 0
+      const shiftX = Math.round((x - cloud.x) / gridSize) * gridSize
+      const shiftZ = Math.round((z - cloud.z) / gridSize) * gridSize
       cloud.sprite.position.x = cloud.x + shiftX + Math.sin(time * 0.04 + cloud.phase) * 3
       cloud.sprite.position.z = cloud.z + shiftZ + Math.cos(time * 0.03 + cloud.phase) * 2
-      cloud.sprite.material.opacity = sampleWeather(cloud.sprite.position.x, cloud.sprite.position.z, time).cloudiness * 0.48
+      const conditions = sampleWeather(cloud.sprite.position.x, cloud.sprite.position.z, time)
+      cloud.sprite.material.opacity = conditions.cloudiness * 0.48
+      cloud.sprite.material.color.setRGB(conditions.cloudRed, conditions.cloudGreen, conditions.cloudBlue)
     }
   }
 

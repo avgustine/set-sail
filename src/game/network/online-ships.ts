@@ -54,6 +54,7 @@ export function createOnlineShips(
       }
       interpolateShip(remote.position, player, delta)
       remote.ship.updateStageByIndex(player.stage)
+      remote.ship.updateShot(delta)
       remote.ship.mesh.scale.setScalar(player.scale)
       remote.ship.mesh.position.set(remote.position.x, 0, remote.position.z)
       floatShip(remote.ship.mesh, remote.position.angle, time)
@@ -80,5 +81,13 @@ export function createOnlineShips(
     ships.clear()
   }
 
-  return { update, dispose }
+  function playShot(ownerId: string): void {
+    ships.get(ownerId)?.ship.playShot()
+  }
+
+  function getShip(ownerId: string): Ship | undefined {
+    return ships.get(ownerId)?.ship
+  }
+
+  return { update, dispose, playShot, getShip }
 }

@@ -30,8 +30,3 @@ test('online ties use session IDs consistently and distinguish duplicate names',
   assert.equal(fromFirst.find((entry) => entry.isPlayer)?.rank, 2)
   assert.equal(fromSecond.find((entry) => entry.isPlayer)?.rank, 3)
 })
-
-test('offline ties retain their existing player-first order', () => {
-  const ranked = rankLeaderboard({ name: 'Player', gold: 5 }, [{ name: 'Bot', gold: 5 }])
-  assert.deepEqual(ranked.map((entry) => entry.name), ['Player', 'Bot'])
-})

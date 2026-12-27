@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { floatShip } from '../world/water.ts'
-import { sampleWaves } from '../world/waves.ts'
+import { sampleWaves, waveShader } from '../world/waves.ts'
 
 export interface ChestVisual {
   mesh: THREE.Group
@@ -24,10 +24,53 @@ export function createChestVisuals(scene: THREE.Scene) {
   const latchGeometry = new THREE.BoxGeometry(0.24, 0.25, 0.08)
   const healthGeometry = new THREE.PlaneGeometry(0.3, 0.2)
   const particleGeometry = new THREE.BoxGeometry(0.24, 0.24, 0.24)
+  const rippleGeometry = new THREE.PlaneGeometry(7.5, 7.5, 20, 20)
   const bodyMaterial = new THREE.MeshStandardMaterial({ color: 0x80502b })
   const lidMaterial = new THREE.MeshStandardMaterial({ color: 0x9b6333 })
   const metalMaterial = new THREE.MeshStandardMaterial({ color: 0xf0bb41, metalness: 0.5, roughness: 0.4 })
   const healthMaterial = new THREE.MeshBasicMaterial({ color: 0xf6d16a, side: THREE.DoubleSide })
+  const rippleMaterial = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    uniforms: { time: { value: 0 } },
+    vertexShader: `
+      uniform float time;
+      varying vec2 ripplePosition;
+      varying vec2 rippleCenter;
+      ${waveShader}
+
+      void main() {
+        ripplePosition = position.xy;
+        rippleCenter = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xz;
+        vec2 p = rippleCenter + ripplePosition;
+        vec3 world = vec3(p.x, waveHeight(p, time) + 0.06, p.y);
+        gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform float time;
+      varying vec2 ripplePosition;
+      varying vec2 rippleCenter;
+
+      float ripple(float distanceFromCenter, float phase) {
+        float radius = 1.1 + phase * 2.4;
+        float line = 1.0 - smoothstep(0.035, 0.13, abs(distanceFromCenter - radius));
+        float fade = smoothstep(0.0, 0.2, phase) * (1.0 - smoothstep(0.65, 1.0, phase));
+        return line * fade;
+      }
+
+      void main() {
+        float offset = fract(sin(dot(rippleCenter, vec2(127.1, 311.7))) * 43758.5453);
+        float phase = fract(time * 0.35 + offset);
+        float distanceFromCenter = length(ripplePosition);
+        float opacity = (ripple(distanceFromCenter, phase) + ripple(distanceFromCenter, fract(phase + 0.5))) * 0.55;
+        gl_FragColor = vec4(0.86, 0.96, 0.95, opacity);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+  })
 
   function create(x: number, z: number): ChestVisual {
     const mesh = new THREE.Group()
@@ -35,7 +78,9 @@ export function createChestVisuals(scene: THREE.Scene) {
     body.position.y = 0.54
     const lid = new THREE.Mesh(lidGeometry, lidMaterial)
     lid.position.y = 1.14
-    mesh.add(body, lid)
+    const ripples = new THREE.Mesh(rippleGeometry, rippleMaterial)
+    ripples.name = 'chest-ripples'
+    mesh.add(body, lid, ripples)
     for (const xOffset of [-0.5, 0.5]) {
       const strap = new THREE.Mesh(strapGeometry, metalMaterial)
       strap.position.set(xOffset, 0.74, 0)
@@ -69,6 +114,7 @@ export function createChestVisuals(scene: THREE.Scene) {
   }
 
   function update(visual: ChestVisual, camera: THREE.Camera, time: number): void {
+    rippleMaterial.uniforms.time.value = time
     floatShip(visual.mesh, 0, time)
     visual.healthBar.lookAt(camera.position)
   }
@@ -120,10 +166,10 @@ export function createChestVisuals(scene: THREE.Scene) {
       explosion.material.dispose()
     }
     explosions.length = 0
-    for (const geometry of [bodyGeometry, lidGeometry, strapGeometry, latchGeometry, healthGeometry, particleGeometry]) {
+    for (const geometry of [bodyGeometry, lidGeometry, strapGeometry, latchGeometry, healthGeometry, particleGeometry, rippleGeometry]) {
       geometry.dispose()
     }
-    for (const material of [bodyMaterial, lidMaterial, metalMaterial, healthMaterial]) material.dispose()
+    for (const material of [bodyMaterial, lidMaterial, metalMaterial, healthMaterial, rippleMaterial]) material.dispose()
   }
 
   return { create, setHits, update, remove, updateExplosions, dispose }

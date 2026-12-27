@@ -1,5 +1,4 @@
 import { en } from '../../assets/strings/en.ts'
-import type { ShipState } from '../simulation.ts'
 
 interface Participant {
   name: string
@@ -30,7 +29,7 @@ export function rankLeaderboard(player: Participant, others: readonly Participan
 }
 
 export function createLeaderboard(
-  container: HTMLElement, nickname: string, player: Pick<ShipState, 'gold'>, playerId?: string,
+  container: HTMLElement, nickname: string, player: { gold: number }, playerId?: string,
 ) {
   const panel = document.createElement('section')
   panel.className = 'leaderboard'

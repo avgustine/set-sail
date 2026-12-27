@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { sampleWeatherAt, type WeatherSampler } from './conditions.ts'
+import type { WeatherSampler } from './conditions.ts'
 import type { WeatherEffect, WeatherFrame } from './types.ts'
 
 const cellSize = 10
@@ -13,7 +13,7 @@ function random(x: number, z: number, seed: number): number {
   return value - Math.floor(value)
 }
 
-export function createRain(scene: THREE.Scene, sampleWeather: WeatherSampler = sampleWeatherAt): WeatherEffect {
+export function createRain(scene: THREE.Scene, sampleWeather: WeatherSampler): WeatherEffect {
   const geometry = new THREE.BufferGeometry()
   const positions = new Float32Array(dropCount * 6)
   const opacity = new Float32Array(dropCount * 2)

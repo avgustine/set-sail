@@ -27,11 +27,62 @@ test('health bar uses the server maximum health for each stage', () => {
   assert.equal(ship.healthFill.position.x, -1.4)
 })
 
-test('online ship appearance follows the server stage', () => {
+test('online ship appearance follows the server stage, including when a stage decreases', () => {
   const ship = createShipFactory()(DEFAULT_SHIP_CLASS, false)
-  for (const [stage, masts] of [[0, 1], [1, 2], [2, 3]]) {
+  for (const [stage, masts] of [[0, 1], [1, 2], [2, 3], [0, 1]]) {
     ship.updateStageByIndex(stage)
     assert.equal(ship.mesh.getObjectsByProperty('name', 'mast').filter((mast) => mast.visible).length, masts)
+    assert.equal(ship.mesh.getObjectsByProperty('name', 'cannon-mount').filter((mount) => mount.visible).length, masts)
+    assert.equal(ship.mesh.getObjectByName('sailing-ship')?.visible, true)
   }
   assert.throws(() => ship.updateStageByIndex(3), RangeError)
+})
+
+test('the first-stage cannon points forward from the bow', () => {
+  const ship = createShipFactory()(DEFAULT_SHIP_CLASS, false)
+  const cannons = ship.mesh.getObjectsByProperty('name', 'bow-cannon')
+  assert.equal(cannons.length, 1)
+  assert.equal(cannons[0].position.x, 0)
+  assert.ok(cannons[0].parent!.position.z < 0)
+  const muzzleDirection = new THREE.Vector3(0, 1, 0).applyQuaternion(cannons[0].quaternion)
+  assert.ok(muzzleDirection.z < -0.999)
+})
+
+test('all visible cannons recoil and flash on later stages', () => {
+  const ship = createShipFactory()(DEFAULT_SHIP_CLASS, false)
+  for (const stage of [1, 2]) {
+    ship.updateStageByIndex(stage)
+    const mounts = ship.mesh.getObjectsByProperty('name', 'cannon-mount').filter((mount) => mount.visible)
+    const cannons = mounts.map((mount) => mount.getObjectByName('bow-cannon')!)
+    const restPositions = cannons.map((cannon) => cannon.position.z)
+    ship.playShot()
+    for (let i = 0; i < mounts.length; i++) {
+      assert.equal(mounts[i].getObjectByName('muzzle-flash')!.visible, true)
+      assert.ok(cannons[i].position.z > restPositions[i])
+    }
+    ship.updateShot(0.7)
+    assert.deepEqual(cannons.map((cannon) => cannon.position.z), restPositions)
+  }
+})
+
+test('a shot flashes, recoils and returns to rest', () => {
+  const ship = createShipFactory()(DEFAULT_SHIP_CLASS, false)
+  const effect = ship.mesh.getObjectByName('shot-effect')!
+  const flash = ship.mesh.getObjectByName('muzzle-flash')!
+  const cannon = ship.mesh.getObjectByName('bow-cannon')!
+  const restZ = cannon.position.z
+  assert.equal(effect.visible, false)
+  ship.playShot()
+  assert.equal(effect.visible, true)
+  assert.equal(flash.visible, true)
+  assert.ok(cannon.position.z > restZ)
+  ship.updateShot(0.2)
+  assert.equal(flash.visible, false)
+  assert.equal(effect.visible, true)
+  ship.updateShot(0.5)
+  assert.equal(effect.visible, false)
+  assert.equal(cannon.position.z, restZ)
+  ship.playShot()
+  assert.equal(effect.visible, true)
+  assert.ok(cannon.position.z > restZ)
 })

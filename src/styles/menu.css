@@ -1,0 +1,46 @@
+.menu {
+  box-sizing: border-box;
+  width: min(100%, 24rem);
+  margin: 0 auto;
+  padding: 3rem 2rem;
+  text-align: center;
+}
+
+label {
+  display: block;
+  margin: 1.5rem 0 0.5rem;
+  text-align: left;
+}
+
+input,
+select,
+button {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.75rem;
+  border: 1px solid #a6c5d5;
+  border-radius: 0.5rem;
+  font: inherit;
+}
+
+input:focus-visible,
+select:focus-visible,
+button:focus-visible {
+  outline: 3px solid #86d5f3;
+  outline-offset: 3px;
+}
+
+button {
+  margin-top: 1.5rem;
+  border: 0;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.error {
+  color: #ffb8a8;
+}

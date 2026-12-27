@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { DEFAULT_SHIP_CLASS } from '../entities/ship-classes.ts'
 import type { createShipFactory } from '../entities/ships'
 import { floatShip } from '../world/water.ts'
+import type { WaveStrength } from '../world/waves.ts'
 import type { OceanPlayer } from './ocean'
 
 type Ship = ReturnType<ReturnType<typeof createShipFactory>>
@@ -30,6 +31,7 @@ export function createOnlineShips(
   scene: THREE.Scene,
   camera: THREE.Camera,
   createShip: ReturnType<typeof createShipFactory>,
+  waveStrength: WaveStrength = { value: 1 },
 ) {
   const ships = new Map<string, {
     ship: Ship
@@ -55,9 +57,10 @@ export function createOnlineShips(
       interpolateShip(remote.position, player, delta)
       remote.ship.updateStageByIndex(player.stage)
       remote.ship.updateShot(delta)
+      remote.ship.updateBurning(player.burning, time)
       remote.ship.mesh.scale.setScalar(player.scale)
       remote.ship.mesh.position.set(remote.position.x, 0, remote.position.z)
-      floatShip(remote.ship.mesh, remote.position.angle, time)
+      floatShip(remote.ship.mesh, remote.position.angle, time, waveStrength.value)
       updateOnlineHealthBar(remote.ship, player.health, player.maxHealth, camera)
       projected.set(remote.position.x, remote.ship.mesh.position.y + 4.5 * player.scale, remote.position.z).project(camera)
       remote.label.hidden = projected.z < -1 || projected.z > 1 || Math.abs(projected.x) > 1 || Math.abs(projected.y) > 1
@@ -89,5 +92,12 @@ export function createOnlineShips(
     return ships.get(ownerId)?.ship
   }
 
-  return { update, dispose, playShot, getShip }
+  function teleport(id: string, x: number, z: number): void {
+    const remote = ships.get(id)
+    if (!remote) return
+    remote.position.x = x
+    remote.position.z = z
+  }
+
+  return { update, dispose, playShot, getShip, teleport }
 }

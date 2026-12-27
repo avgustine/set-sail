@@ -1,9 +1,11 @@
 import * as THREE from 'three'
 import { createProjectileAppearance } from '../entities/projectile-visuals.ts'
-import { sampleWaves } from '../world/waves.ts'
+import { sampleWaves, type WaveStrength } from '../world/waves.ts'
 import type { OceanProjectile } from './ocean'
 
-export function createOnlineProjectiles(scene: THREE.Scene, onShot: (ownerId: string) => void) {
+export function createOnlineProjectiles(
+  scene: THREE.Scene, onShot: (ownerId: string) => void, waveStrength: WaveStrength = { value: 1 },
+) {
   const { geometry, material } = createProjectileAppearance()
   const meshes = new Map<string, THREE.Mesh>()
   let initialized = false
@@ -23,7 +25,7 @@ export function createOnlineProjectiles(scene: THREE.Scene, onShot: (ownerId: st
         mesh.position.x = THREE.MathUtils.lerp(mesh.position.x, projectile.x, amount)
         mesh.position.z = THREE.MathUtils.lerp(mesh.position.z, projectile.z, amount)
       }
-      mesh.position.y = sampleWaves(mesh.position.x, mesh.position.z, time).height + 0.6
+      mesh.position.y = sampleWaves(mesh.position.x, mesh.position.z, time, waveStrength.value).height + 0.6
     }
     for (const [id, mesh] of meshes) {
       if (!projectiles.has(id)) {

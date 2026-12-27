@@ -86,3 +86,31 @@ test('a shot flashes, recoils and returns to rest', () => {
   assert.equal(effect.visible, true)
   assert.ok(cannon.position.z > restZ)
 })
+
+test('ship fire is hidden for missing or false burning state and animates only while burning', (t) => {
+  const errors: string[] = []
+  t.mock.method(console, 'error', (message: string) => { errors.push(message) })
+  const ship = createShipFactory()(DEFAULT_SHIP_CLASS, false)
+  const fire = ship.mesh.getObjectByName('ship-fire')
+  assert.ok(fire)
+  assert.equal(fire.visible, false)
+  ship.updateBurning(undefined, 0)
+  assert.equal(fire.visible, false)
+  assert.match(errors[0], /burning state/)
+  ship.updateBurning(true, 1)
+  assert.equal(fire.visible, true)
+  const flame = fire.children[0]
+  assert.ok(flame instanceof THREE.Sprite)
+  const height = flame.scale.y
+  const flameX = flame.position.x
+  const rotation = flame.material.rotation
+  const smoke = fire.children[12]
+  const smokeY = smoke.position.y
+  ship.updateBurning(true, 1.2)
+  assert.notEqual(flame.scale.y, height)
+  assert.notEqual(flame.position.x, flameX)
+  assert.notEqual(flame.material.rotation, rotation)
+  assert.notEqual(smoke.position.y, smokeY)
+  ship.updateBurning(false, 2)
+  assert.equal(fire.visible, false)
+})

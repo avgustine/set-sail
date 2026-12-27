@@ -1,11 +1,13 @@
 import * as THREE from 'three'
 import { createWeather } from '../weather/system'
-import type { WeatherAppearanceSampler, WeatherSampler } from '../weather/conditions'
+import type { HurricaneSampler, WeatherAppearanceSampler, WeatherSampler } from '../weather/conditions'
 import { createCameraFollow } from './camera'
 import { createWater } from './water'
+import { CLIFF_OFFSET, WATERFALL_CURVE_RADIUS, createWaterfall } from './waterfall'
 
 export function createWorld(
   renderer: THREE.WebGLRenderer, sampleWeather: WeatherSampler, sampleAppearance: WeatherAppearanceSampler,
+  hurricane?: HurricaneSampler,
 ) {
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 250)
@@ -19,9 +21,11 @@ export function createWorld(
   sunlight.position.set(-6, 30, -22)
   scene.add(ambient, sunlight)
 
-  const water = createWater(sunlight.position)
+  const waveStrength = { value: 1 }
+  const water = createWater(sunlight.position, waveStrength)
   scene.add(water.mesh)
-  const weather = createWeather(scene, ambient, sunlight, sampleWeather, sampleAppearance)
+  const waterfall = createWaterfall(scene, waveStrength, sunlight.position)
+  const weather = createWeather(scene, ambient, sunlight, sampleWeather, sampleAppearance, waveStrength, hurricane)
 
   function resize(): void {
     camera.aspect = window.innerWidth / window.innerHeight
@@ -30,13 +34,32 @@ export function createWorld(
   }
   window.addEventListener('resize', resize)
 
-  function updateWeather(x: number, z: number, waveTime: number, weatherTime: number): void {
-    const { cloudiness } = weather.update({ x, z, time: waveTime, weatherTime })
+  function updateWeather(x: number, z: number, waveTime: number, weatherTime: number): number {
+    const { cloudiness, darkness, waveStrength: strength } = weather.update({ x, z, time: waveTime, weatherTime })
+    waveStrength.value = strength
     water.update(waveTime, cloudiness, x, z)
+    if (scene.background instanceof THREE.Color) {
+      water.setHorizonColor(scene.background)
+      waterfall.setHorizonColor(scene.background)
+    }
+    waterfall.setCloudiness(cloudiness)
+    return Math.min(0.55, darkness + weather.strikeDarkness() * 0.2)
+  }
+
+  function updateBoundary(worldSize: number, x: number, z: number, time: number): void {
+    water.setEdge(worldSize / 2 + CLIFF_OFFSET - WATERFALL_CURVE_RADIUS)
+    waterfall.update(x, z, worldSize, time)
   }
 
   return {
-    scene, camera, follow: cameraFollow.follow, updateWeather,
-    dispose: () => window.removeEventListener('resize', resize),
+    scene, camera, follow: cameraFollow.follow, updateWeather, updateBoundary, strike: weather.strike, waveStrength,
+    dispose: () => {
+      weather.dispose()
+      waterfall.dispose()
+      scene.remove(water.mesh)
+      water.mesh.geometry.dispose()
+      water.mesh.material.dispose()
+      window.removeEventListener('resize', resize)
+    },
   }
 }

@@ -43,6 +43,7 @@ export function createControls(
   }
 
   window.addEventListener('keydown', (event) => {
+    if (event.code === 'Space' && event.target instanceof HTMLButtonElement) return
     if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space'].includes(event.code)) {
       event.preventDefault()
       keys.add(event.code)
@@ -55,7 +56,6 @@ export function createControls(
   canvas.addEventListener('pointerdown', (event) => {
     if (mode === 'mouse' && event.button === 0 && shoot) {
       updatePointer(event)
-      state.angle = getAimAngle() ?? state.angle
       shoot()
     }
   }, options)

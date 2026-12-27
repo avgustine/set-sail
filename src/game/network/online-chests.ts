@@ -1,9 +1,10 @@
 import * as THREE from 'three'
 import { createChestVisuals, type ChestVisual } from '../world-rewards/chest-visuals.ts'
+import type { WaveStrength } from '../world/waves.ts'
 import type { OceanChest } from './ocean'
 
-export function createOnlineChests(scene: THREE.Scene) {
-  const visuals = createChestVisuals(scene)
+export function createOnlineChests(scene: THREE.Scene, waveStrength: WaveStrength = { value: 1 }) {
+  const visuals = createChestVisuals(scene, waveStrength)
   const chests = new Map<string, ChestVisual>()
 
   function update(serverChests: ReadonlyMap<string, OceanChest>, camera: THREE.Camera, delta: number, time: number): void {

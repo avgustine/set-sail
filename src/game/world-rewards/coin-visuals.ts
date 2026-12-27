@@ -8,6 +8,6 @@ export function createCoinAppearance() {
   }
 }
 
-export function floatCoin(mesh: THREE.Mesh, time: number, height = 0): void {
-  mesh.position.y = sampleWaves(mesh.position.x, mesh.position.z, time).height + 0.12 + height
+export function floatCoin(mesh: THREE.Mesh, time: number, height = 0, strength = 1): void {
+  mesh.position.y = sampleWaves(mesh.position.x, mesh.position.z, time, strength).height + 0.12 + height
 }

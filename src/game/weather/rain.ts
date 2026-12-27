@@ -4,7 +4,8 @@ import type { WeatherEffect, WeatherFrame } from './types.ts'
 
 const cellSize = 10
 const cellRadius = 5
-const dropsPerCell = 16
+const baseDropsPerCell = 16
+const dropsPerCell = 64
 const cellCount = (cellRadius * 2 + 1) ** 2
 const dropCount = cellCount * dropsPerCell
 
@@ -53,8 +54,18 @@ export function createRain(scene: THREE.Scene, sampleWeather: WeatherSampler): W
       for (let column = -cellRadius; column <= cellRadius; column++) {
         const cellX = centerX + column
         const cellZ = centerZ + row
-        const intensity = sampleWeather((cellX + 0.5) * cellSize, (cellZ + 0.5) * cellSize, weatherTime).raininess * 0.55
+        const conditions = sampleWeather((cellX + 0.5) * cellSize, (cellZ + 0.5) * cellSize, weatherTime)
         for (let drop = 0; drop < dropsPerCell; drop++) {
+          const density = drop < baseDropsPerCell
+            ? conditions.raininess
+            : THREE.MathUtils.clamp(conditions.rainDensity - conditions.raininess -
+              (drop - baseDropsPerCell) / baseDropsPerCell, 0, 1)
+          if (density <= 0) {
+            opacity[index * 2] = 0
+            opacity[index * 2 + 1] = 0
+            index++
+            continue
+          }
           const progress = (time * 0.6 + random(cellX, cellZ, drop * 3 + 2)) % 1
           const dropX = (cellX + random(cellX, cellZ, drop * 3)) * cellSize
           const dropZ = (cellZ + random(cellX, cellZ, drop * 3 + 1)) * cellSize
@@ -66,8 +77,8 @@ export function createRain(scene: THREE.Scene, sampleWeather: WeatherSampler): W
           positions[offset + 3] = dropX + 0.18
           positions[offset + 4] = Math.min(dropY + 1, 14.5)
           positions[offset + 5] = dropZ
-          opacity[index * 2] = intensity
-          opacity[index * 2 + 1] = intensity
+          opacity[index * 2] = density * 0.55
+          opacity[index * 2 + 1] = density * 0.55
           index++
         }
       }
@@ -76,5 +87,11 @@ export function createRain(scene: THREE.Scene, sampleWeather: WeatherSampler): W
     opacityAttribute.needsUpdate = true
   }
 
-  return { update }
+  function dispose(): void {
+    scene.remove(mesh)
+    geometry.dispose()
+    material.dispose()
+  }
+
+  return { update, dispose }
 }

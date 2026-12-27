@@ -10,6 +10,14 @@
   height: 100%;
 }
 
+.weather-tint {
+  position: absolute;
+  inset: 0;
+  background: #070e19;
+  opacity: 0;
+  pointer-events: none;
+}
+
 .hud,
 .coordinates {
   position: absolute;
@@ -83,6 +91,63 @@
   background: rgb(0 0 0 / 25%);
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
+}
+
+.coordinates-debug {
+  width: auto;
+  border: 0;
+  text-align: left;
+  pointer-events: auto;
+}
+
+.debug-menu {
+  position: absolute;
+  left: 1rem;
+  bottom: 3.5rem;
+  width: min(17rem, calc(100% - 4rem));
+  max-height: calc(100% - 5rem);
+  overflow-y: auto;
+  padding: 0.75rem;
+  border-radius: 0.5rem;
+  background: rgb(0 0 0 / 85%);
+}
+
+.debug-menu h2 {
+  margin: 0 0 0.5rem;
+  font-size: 0.9rem;
+}
+
+.debug-menu button {
+  margin: 0;
+  padding: 0.5rem;
+  font-size: 0.85rem;
+}
+
+.debug-menu button + button {
+  margin-top: 0.4rem;
+}
+
+.debug-menu details {
+  margin-top: 0.5rem;
+}
+
+.debug-menu summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+
+.debug-menu details button {
+  margin-top: 0.4rem;
+}
+
+.debug-menu p {
+  margin: 0.5rem 0 0;
+  color: #ffb8a8;
+  font-size: 0.8rem;
+}
+
+.debug-menu p:empty {
+  display: none;
 }
 
 .hud p {

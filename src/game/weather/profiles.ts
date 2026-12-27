@@ -2,7 +2,11 @@ import * as THREE from 'three'
 
 interface WeatherProfile {
   cloudiness: number
+  cloudDensity: number
+  darkness: number
   raininess: number
+  rainDensity: number
+  waveStrength: number
   cloudColor: THREE.Color
   sky: THREE.Color
   skyTint: THREE.Color
@@ -41,17 +45,27 @@ const cloudy = {
 
 const profiles: Readonly<Record<string, WeatherProfile>> = {
   sunny: {
-    cloudiness: 0, raininess: 0, cloudColor: whiteClouds,
+    cloudiness: 0, cloudDensity: 0, darkness: 0, raininess: 0, rainDensity: 0, waveStrength: 1, cloudColor: whiteClouds,
     sky: new THREE.Color(0x86bdd0), skyTint: rainySky, skyTintStrength: 0,
     ambientColor: new THREE.Color(0xe4f6ff), groundColor: new THREE.Color(0x215369),
     sunlightColor: new THREE.Color(0xffffff),
     ambientIntensity: 2, ambientMultiplier: 1, sunlightIntensity: 2, sunlightMultiplier: 1,
   },
   overcast: {
-    ...cloudy, raininess: 0, skyTintStrength: 0, ambientMultiplier: 1, sunlightMultiplier: 1,
+    ...cloudy, cloudDensity: 0, darkness: 0, raininess: 0, rainDensity: 0, waveStrength: 1,
+    skyTintStrength: 0, ambientMultiplier: 1, sunlightMultiplier: 1,
   },
   rain: {
-    ...cloudy, raininess: 1, skyTintStrength: 0.6, ambientMultiplier: 0.85, sunlightMultiplier: 0.7,
+    ...cloudy, cloudDensity: 0, darkness: 0, raininess: 1, rainDensity: 1, waveStrength: 1.65,
+    skyTintStrength: 0.6, ambientMultiplier: 0.85, sunlightMultiplier: 0.7,
+  },
+  thunderstorm: {
+    cloudiness: 1, cloudDensity: 1, darkness: 0.2, raininess: 1, rainDensity: 2.5, waveStrength: 2.6,
+    cloudColor: new THREE.Color(0x4d5869),
+    sky: new THREE.Color(0x303b4b), skyTint: new THREE.Color(0x1d2634), skyTintStrength: 0.55,
+    ambientColor: new THREE.Color(0x7d8d9f), groundColor: new THREE.Color(0x202c36),
+    sunlightColor: new THREE.Color(0x718198),
+    ambientIntensity: 0.8, ambientMultiplier: 0.8, sunlightIntensity: 0.35, sunlightMultiplier: 0.65,
   },
 }
 

@@ -1,21 +1,28 @@
 import * as THREE from 'three'
 import { createClouds } from './clouds.ts'
-import type { WeatherAppearanceSampler, WeatherConditions, WeatherSampler } from './conditions.ts'
+import type { HurricaneSampler, WeatherAppearanceSampler, WeatherConditions, WeatherSampler } from './conditions.ts'
 import { mixWeatherAppearance } from './profiles.ts'
+import { createLightning } from './lightning.ts'
 import { createRain } from './rain.ts'
 import type { WeatherEffect, WeatherFrame } from './types.ts'
+import type { WaveStrength } from '../world/waves.ts'
 
 export function createWeather(
   scene: THREE.Scene, ambient: THREE.HemisphereLight, sunlight: THREE.DirectionalLight,
-  sampleWeather: WeatherSampler, sampleAppearance: WeatherAppearanceSampler,
+  sampleWeather: WeatherSampler, sampleAppearance: WeatherAppearanceSampler, waveStrength: WaveStrength = { value: 1 },
+  hurricane?: HurricaneSampler,
 ) {
   const background = mixWeatherAppearance(new Map([['sunny', 1]])).sky
   scene.background = background
-  const effects: WeatherEffect[] = [createClouds(scene, sampleWeather), createRain(scene, sampleWeather)]
+  const effects: WeatherEffect[] = [createClouds(scene, sampleWeather, hurricane), createRain(scene, sampleWeather)]
+  const lightning = createLightning(scene, waveStrength)
+  let strikeDarkness = 0
 
   function update(frame: WeatherFrame): WeatherConditions {
     const conditions = sampleWeather(frame.x, frame.z, frame.weatherTime)
+    waveStrength.value = conditions.waveStrength
     const appearance = sampleAppearance(frame.x, frame.z)
+    strikeDarkness = lightning.update(frame)
     background.copy(appearance.sky)
     ambient.color.copy(appearance.ambientColor)
     ambient.groundColor.copy(appearance.groundColor)
@@ -26,5 +33,10 @@ export function createWeather(
     return conditions
   }
 
-  return { update }
+  function dispose(): void {
+    for (const effect of effects) effect.dispose()
+    lightning.dispose()
+  }
+
+  return { update, strike: lightning.strike, strikeDarkness: () => strikeDarkness, dispose }
 }

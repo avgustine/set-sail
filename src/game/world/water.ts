@@ -1,13 +1,13 @@
 import * as THREE from 'three'
-import { sampleWaves, waveShader } from './waves.ts'
+import { sampleWaves, waveShader, type WaveStrength } from './waves.ts'
 
 const up = new THREE.Vector3(0, 1, 0)
 const normal = new THREE.Vector3()
 const alignment = new THREE.Quaternion()
 const heading = new THREE.Quaternion()
 
-export function floatShip(ship: THREE.Object3D, angle: number, time: number): void {
-  const wave = sampleWaves(ship.position.x, ship.position.z, time)
+export function floatShip(ship: THREE.Object3D, angle: number, time: number, strength = 1): void {
+  const wave = sampleWaves(ship.position.x, ship.position.z, time, strength)
   ship.position.y = wave.height
   normal.set(-wave.slopeX, 1, -wave.slopeZ).normalize()
   alignment.setFromUnitVectors(up, normal)
@@ -15,21 +15,26 @@ export function floatShip(ship: THREE.Object3D, angle: number, time: number): vo
   ship.quaternion.copy(alignment).multiply(heading)
 }
 
-export function createWater(sunDirection: THREE.Vector3) {
+export function createWater(sunDirection: THREE.Vector3, waveStrength: WaveStrength = { value: 1 }) {
   const uniforms = {
     time: { value: 0 },
     cloudiness: { value: 0 },
+    waveStrength,
+    edgeZ: { value: 1_000_000 },
+    horizonColor: { value: new THREE.Color(0x86bdd0) },
     sunDirection: { value: sunDirection.clone().normalize() },
   }
   const material = new THREE.ShaderMaterial({
     uniforms,
     vertexShader: `
       uniform float time;
+      uniform float edgeZ;
       varying vec3 worldPosition;
       ${waveShader}
 
       void main() {
         vec4 world = modelMatrix * vec4(position, 1.0);
+        world.xz = clamp(world.xz, vec2(-edgeZ), vec2(edgeZ));
         world.y += waveHeight(world.xz, time);
         worldPosition = world.xyz;
         gl_Position = projectionMatrix * viewMatrix * world;
@@ -39,11 +44,14 @@ export function createWater(sunDirection: THREE.Vector3) {
       uniform float time;
       uniform float cloudiness;
       uniform vec3 sunDirection;
+      uniform float edgeZ;
+      uniform vec3 horizonColor;
       varying vec3 worldPosition;
       ${waveShader}
 
       void main() {
         vec2 p = worldPosition.xz;
+        if (abs(p.x) > edgeZ || abs(p.y) > edgeZ) discard;
         vec2 slope = waveSlope(p, time);
         vec2 ripples = p + 0.6 * vec2(sin(p.y * 0.18 + time * 0.3), sin(p.x * 0.2 - time * 0.25));
         slope += 0.045 * vec2(0.94, 0.34) * cos(dot(ripples, vec2(1.4, 0.5)) + time * 1.3);
@@ -74,6 +82,16 @@ export function createWater(sunDirection: THREE.Vector3) {
         vec3 color = mix(deepWater, shallowLight, waveLight);
         color = mix(color, skyReflection, fresnel * 0.75);
         color += vec3(1.0, 0.88, 0.67) * (sparkle * 0.65 + sheen * 0.05) * mix(1.0, 0.08, cloudiness);
+        vec2 edgeDistance = vec2(edgeZ) - abs(p);
+        float along = edgeDistance.x < edgeDistance.y ? -sign(p.x) * p.y : sign(p.y) * p.x;
+        float swell = 0.5 + 0.5 * sin(along * 0.31 + sin(along * 0.12 + time * 0.5) * 2.0);
+        float foam = 1.0 - smoothstep(0.0, 0.6 + swell * 2.4, min(edgeDistance.x, edgeDistance.y));
+        float foamDetail = 0.66 + 0.22 * sin(along * 1.7 + sin(time * 1.8 + along * 0.4))
+          + 0.12 * sin(along * 0.43 - time * 0.7);
+        vec3 foamColor = mix(vec3(0.82, 0.94, 0.92), vec3(0.42, 0.53, 0.54), cloudiness);
+        color = mix(color, foamColor, foam * foamDetail);
+        float horizon = smoothstep(70.0, 120.0, distance(cameraPosition.xz, p));
+        color = mix(color, horizonColor, horizon);
         gl_FragColor = vec4(color, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -90,5 +108,9 @@ export function createWater(sunDirection: THREE.Vector3) {
     mesh.position.set(x, 0, z)
   }
 
-  return { mesh, update }
+  return {
+    mesh, update,
+    setEdge: (edgeZ: number) => { uniforms.edgeZ.value = edgeZ },
+    setHorizonColor: (color: THREE.Color) => { uniforms.horizonColor.value.copy(color) },
+  }
 }

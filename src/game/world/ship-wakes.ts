@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { waveShader } from './waves.ts'
+import { waveShader, type WaveStrength } from './waves.ts'
 
 const maxFoam = 2048
 const minSpeed = 0.3
@@ -23,7 +23,7 @@ interface Track {
   distance: number
 }
 
-export function createShipWakes(scene: THREE.Scene) {
+export function createShipWakes(scene: THREE.Scene, waveStrength: WaveStrength = { value: 1 }) {
   const geometry = new THREE.InstancedBufferGeometry()
   geometry.setIndex([0, 1, 2, 0, 2, 3])
   geometry.setAttribute('position', new THREE.Float32BufferAttribute([
@@ -38,7 +38,7 @@ export function createShipWakes(scene: THREE.Scene) {
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
-    uniforms: { time: { value: 0 } },
+    uniforms: { time: { value: 0 }, waveStrength },
     vertexShader: `
       attribute vec4 foamData;
       attribute vec2 foamStyle;
@@ -170,5 +170,5 @@ export function createShipWakes(scene: THREE.Scene) {
     material.dispose()
   }
 
-  return { track, update, dispose }
+  return { track, update, dispose, resetTrack: (id: string) => { tracks.delete(id) } }
 }

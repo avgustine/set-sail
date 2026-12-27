@@ -5,10 +5,15 @@ import { createImpactEffects, DESTRUCTION_DURATION, EXPLOSION_DURATION } from '.
 import { DEFAULT_SHIP_CLASS } from '../entities/ship-classes'
 import { createShipFactory } from '../entities/ships'
 import { createLeaderboard } from '../ui/leaderboard'
+import { createDebugMenu } from '../ui/debug-menu'
 import { floatShip } from '../world/water'
+import { createBoundaryBuoys } from '../world/boundary-buoys'
 import { createWorld } from '../world/world'
 import { createShipWakes } from '../world/ship-wakes'
-import { SHIP_DESTROYED_CODE, type OceanImpact, type OceanRoom } from './ocean'
+import {
+  SHIP_DESTROYED_CODE, type OceanImpact, type OceanLightningStrike, type OceanRoom, type OceanShipDestroyed,
+  type OceanShipTeleport,
+} from './ocean'
 import { createOnlineChests } from './online-chests'
 import { createOnlineGold } from './online-gold'
 import { createOnlineProjectiles } from './online-projectiles'
@@ -41,40 +46,43 @@ export function startOnlineGame(
   const playerName = document.createElement('p')
   playerName.textContent = nickname
   const status = document.createElement('p')
-  status.textContent = en.onlineStatus
-  const count = document.createElement('p')
+  status.hidden = true
   const score = document.createElement('p')
   const health = document.createElement('p')
   const help = document.createElement('p')
   help.textContent = mode === 'keyboard' ? en.onlineKeyboardHelp : en.onlineMouseHelp
   const fireFeedback = document.createElement('p')
   fireFeedback.setAttribute('role', 'status')
-  const coordinates = document.createElement('p')
-  coordinates.className = 'coordinates'
+  const debugMenu = import.meta.env.DEV ? createDebugMenu(game, (action, payload) => room.send(action, payload)) : undefined
+  const coordinates = debugMenu?.coordinates ?? document.createElement('p')
+  coordinates.classList.add('coordinates')
   const exit = document.createElement('button')
   exit.type = 'button'
   exit.className = 'online-exit'
   exit.textContent = en.returnToMenu
-  hud.append(playerName, status, count, score, health, help, fireFeedback)
-  game.append(renderer.domElement, hud, coordinates, exit)
+  hud.append(playerName, status, score, health, help, fireFeedback)
+  const weatherTint = document.createElement('div')
+  weatherTint.className = 'weather-tint'
+  game.append(renderer.domElement, weatherTint, hud, coordinates, exit)
   container.append(game)
 
   const weather = createOnlineWeather()
-  const world = createWorld(renderer, weather.sample, weather.appearanceAt)
+  const world = createWorld(renderer, weather.sample, weather.appearanceAt, weather.hurricanes)
+  const buoys = createBoundaryBuoys(world.scene, world.waveStrength)
   const createShip = createShipFactory()
   const state = { x: 0, z: 0, angle: 0 }
   const player = createShip(DEFAULT_SHIP_CLASS, false)
   player.mesh.visible = false
   world.scene.add(player.mesh)
-  const otherShips = createOnlineShips(game, world.scene, world.camera, createShip)
-  const wakes = createShipWakes(world.scene)
-  const impacts = createImpactEffects(world.scene)
-  const gold = createOnlineGold(world.scene)
-  const chests = createOnlineChests(world.scene)
+  const otherShips = createOnlineShips(game, world.scene, world.camera, createShip, world.waveStrength)
+  const wakes = createShipWakes(world.scene, world.waveStrength)
+  const impacts = createImpactEffects(world.scene, world.waveStrength)
+  const gold = createOnlineGold(world.scene, world.waveStrength)
+  const chests = createOnlineChests(world.scene, world.waveStrength)
   const projectiles = createOnlineProjectiles(world.scene, (ownerId) => {
     if (ownerId === room.sessionId) player.playShot()
     else otherShips.playShot(ownerId)
-  })
+  }, world.waveStrength)
   const leaderboardScore = { gold: 0 }
   const leaderboard = createLeaderboard(game, nickname, leaderboardScore, room.sessionId)
   let ended = false
@@ -100,6 +108,7 @@ export function startOnlineGame(
     projectiles.dispose()
     wakes.dispose()
     impacts.dispose()
+    buoys.dispose()
     world.dispose()
     renderer.dispose()
     renderer.forceContextLoss()
@@ -113,11 +122,9 @@ export function startOnlineGame(
     console.error('Game server error:', code, message)
     if (destroyedAt === undefined) finish(en.onlineDisconnected)
   })
-  room.onMessage('projectile_hit', (event: OceanImpact) => {
+  function showDestruction(event: OceanShipDestroyed): void {
     if (ended) return
     const time = performance.now() / 1000
-    impacts.hit(event.x, event.z, time)
-    if (event.targetType !== 'ship' || event.destruction === null) return
     const isOwn = event.targetId === room.sessionId
     let target = isOwn ? player : otherShips.getShip(event.targetId)
     if (!target || !target.mesh.visible) {
@@ -125,7 +132,7 @@ export function startOnlineGame(
       target.updateStageByIndex(event.ship.stage)
       target.mesh.scale.setScalar(event.ship.scale)
       target.mesh.position.set(event.ship.x, 0, event.ship.z)
-      floatShip(target.mesh, event.ship.angle, time)
+      floatShip(target.mesh, event.ship.angle, time, world.waveStrength.value)
     }
     if (event.destruction === 'sinking') impacts.sink(target.mesh)
     else impacts.explode(target.mesh)
@@ -133,6 +140,7 @@ export function startOnlineGame(
       destroyedAt = performance.now()
       destructionDuration = event.destruction === 'sinking' ? DESTRUCTION_DURATION : EXPLOSION_DURATION
       player.mesh.visible = false
+      status.hidden = false
       status.textContent = en.onlineShipDestroyed
       const targetState = room.state?.players?.get(room.sessionId)
       health.textContent = targetState ? `${en.health}: 0 / ${targetState.maxHealth}` : `${en.health}: 0`
@@ -140,11 +148,38 @@ export function startOnlineGame(
       const remote = otherShips.getShip(event.targetId)
       if (remote) remote.mesh.visible = false
     }
+  }
+  room.onMessage('projectile_hit', (event: OceanImpact) => {
+    if (ended) return
+    impacts.hit(event.x, event.z, performance.now() / 1000)
+    if (event.targetType === 'ship' && event.destruction !== null) {
+      showDestruction({ targetId: event.targetId, destruction: event.destruction, ship: event.ship })
+    }
+  })
+  room.onMessage('ship_destroyed', (event: OceanShipDestroyed) => showDestruction(event))
+  room.onMessage('lightning_strike', (event: OceanLightningStrike) => {
+    if (ended) return
+    world.strike(event.x, event.z, performance.now() / 1000, event.targetId !== null)
+    if (event.targetId !== room.sessionId) return
+    fireFeedback.textContent = en.onlineLightningHit
+    clearFireFeedbackAt = performance.now() + 3000
+  })
+  room.onMessage('ship_teleported', (event: OceanShipTeleport) => {
+    if (event.targetId === room.sessionId) {
+      state.x = event.x
+      state.z = event.z
+    } else {
+      otherShips.teleport(event.targetId, event.x, event.z)
+    }
+    wakes.resetTrack(event.targetId)
   })
   room.onMessage('fire_rejected', (message: { reason: string }) => {
     fireFeedback.textContent = message.reason === 'cooldown' ? en.onlineReloading : en.onlineFireUnavailable
     clearFireFeedbackAt = performance.now() + 1000
   })
+  if (debugMenu) {
+    room.onMessage('debug_rejected', (message: { reason: string }) => debugMenu.showError(message.reason))
+  }
   room.onMessage('game_over', (message: { reason: string }) => {
     if (message.reason === 'ship_destroyed' && destroyedAt === undefined) finish(en.onlineShipDestroyed)
   })
@@ -163,15 +198,8 @@ export function startOnlineGame(
     const time = now / 1000
     previous = now
     const players = room.state?.players
-    const coins = room.state?.coins
-    if (coins) gold.update(coins, time)
-    if (room.state?.chests) chests.update(room.state.chests, world.camera, delta, time)
-    if (clearFireFeedbackAt && now >= clearFireFeedbackAt) {
-      fireFeedback.textContent = ''
-      clearFireFeedbackAt = 0
-    }
     const own = players?.get(room.sessionId)
-    if (own && players && destroyedAt === undefined) {
+    if (own && destroyedAt === undefined) {
       if (!player.mesh.visible) {
         state.x = own.x
         state.z = own.z
@@ -180,19 +208,51 @@ export function startOnlineGame(
       } else {
         interpolateShip(state, own, delta)
       }
+    }
+    const serverWeather = room.state?.weather
+    if (serverWeather) {
+      try {
+        weather.update(serverWeather)
+      } catch (error) {
+        console.error('Invalid server weather:', error)
+        finish(en.onlineWeatherUnavailable)
+        return
+      }
+      weatherTint.style.opacity = String(world.updateWeather(state.x, state.z, time, (now - started) / 1000))
+    } else if (own) {
+      console.error('Server did not provide weather state')
+      finish(en.onlineWeatherUnavailable)
+      return
+    }
+    const coins = room.state?.coins
+    if (coins) gold.update(coins, time)
+    if (room.state?.chests) chests.update(room.state.chests, world.camera, delta, time)
+    if (clearFireFeedbackAt && now >= clearFireFeedbackAt) {
+      fireFeedback.textContent = ''
+      clearFireFeedbackAt = 0
+    }
+    if (own && players && destroyedAt === undefined) {
+      const worldSize = room.state.worldSize
+      if (!Number.isFinite(worldSize) || worldSize <= 0) {
+        console.error('Invalid server world size:', worldSize)
+        finish(en.onlineWorldUnavailable)
+        return
+      }
+      buoys.update(worldSize, state.x, state.z, time)
+      world.updateBoundary(worldSize, state.x, state.z, time)
       if (now >= nextInput) {
         room.send('move', controls.getMovement())
         nextInput = now + 50
       }
       player.updateStageByIndex(own.stage)
       player.updateShot(delta)
+      player.updateBurning(own.burning, time)
       player.mesh.scale.setScalar(own.scale)
       player.mesh.position.set(state.x, 0, state.z)
-      floatShip(player.mesh, state.angle, time)
+      floatShip(player.mesh, state.angle, time, world.waveStrength.value)
       updateOnlineHealthBar(player, own.health, own.maxHealth, world.camera)
       coordinates.textContent = `${en.coordinates}: X ${formatCoordinate(state.x)} · Y ${formatCoordinate(player.mesh.position.y)} · Z ${formatCoordinate(state.z)}`
-      world.follow(state.x, state.z, own.scale, delta)
-      count.textContent = `${en.onlinePlayers}: ${players.size}`
+      world.follow(state.x, state.z, own.scale, delta, worldSize)
       score.textContent = `${en.gold}: ${own.gold}`
       health.textContent = `${en.health}: ${own.health} / ${own.maxHealth}`
       if (time >= nextLeaderboardUpdate) {
@@ -211,21 +271,6 @@ export function startOnlineGame(
         if (remote?.mesh.visible) wakes.track(id, remote.mesh.position.x, remote.mesh.position.z, other.scale, delta)
       }
       if (room.state?.projectiles) projectiles.update(room.state.projectiles, delta, time)
-    }
-    const serverWeather = room.state?.weather
-    if (serverWeather) {
-      try {
-        weather.update(serverWeather)
-      } catch (error) {
-        console.error('Invalid server weather:', error)
-        finish(en.onlineWeatherUnavailable)
-        return
-      }
-      world.updateWeather(state.x, state.z, time, (now - started) / 1000)
-    } else if (own) {
-      console.error('Server did not provide weather state')
-      finish(en.onlineWeatherUnavailable)
-      return
     }
     impacts.update(elapsed)
     wakes.update(elapsed, time)

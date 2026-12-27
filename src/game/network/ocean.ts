@@ -1,5 +1,6 @@
 import { Client } from '@colyseus/sdk'
 import { getServerUrl } from './server-url'
+import type { HurricaneState } from '../weather/conditions'
 
 export interface OceanPlayer {
   name: string
@@ -8,6 +9,7 @@ export interface OceanPlayer {
   angle: number
   gold: number
   health: number
+  burning: boolean
   maxHealth: number
   stage: number
   scale: number
@@ -36,6 +38,24 @@ export type OceanImpact = {
   ship: Pick<OceanPlayer, 'x' | 'z' | 'angle' | 'scale' | 'stage'>
 }
 
+export interface OceanShipDestroyed {
+  targetId: string
+  destruction: 'sinking' | 'explosion'
+  ship: Pick<OceanPlayer, 'x' | 'z' | 'angle' | 'scale' | 'stage'>
+}
+
+export interface OceanLightningStrike {
+  x: number
+  z: number
+  targetId: string | null
+}
+
+export interface OceanShipTeleport {
+  targetId: string
+  x: number
+  z: number
+}
+
 export interface OceanCoin {
   x: number
   z: number
@@ -47,12 +67,15 @@ export interface OceanChest {
   hits: number
 }
 
+export type OceanHurricane = HurricaneState
+
 export interface OceanWeather {
   zoneSize: number
   previousSeed: number
   seed: number
   progress: number
   weights: ReadonlyMap<string, number>
+  hurricanes: ReadonlyMap<string, OceanHurricane>
 }
 
 interface OceanState {

@@ -1,0 +1,79 @@
+import { en } from '../../assets/strings/en.ts'
+
+type DebugDirection = 'north' | 'south' | 'east' | 'west'
+
+export function createDebugMenu(
+  container: HTMLElement,
+  onAction: (action: 'debug_lightning' | 'debug_hurricane' | 'debug_gold' | 'debug_teleport', payload?: { direction: DebugDirection }) => void,
+) {
+  const coordinates = document.createElement('button')
+  coordinates.type = 'button'
+  coordinates.className = 'coordinates coordinates-debug'
+  coordinates.setAttribute('aria-expanded', 'false')
+  coordinates.setAttribute('aria-controls', 'debug-menu')
+
+  const menu = document.createElement('section')
+  menu.id = 'debug-menu'
+  menu.className = 'debug-menu'
+  menu.setAttribute('aria-label', en.debugMenu)
+  menu.hidden = true
+  const title = document.createElement('h2')
+  title.textContent = en.debugMenu
+  const lightning = document.createElement('button')
+  lightning.type = 'button'
+  lightning.textContent = en.debugLightning
+  const hurricane = document.createElement('button')
+  hurricane.type = 'button'
+  hurricane.textContent = en.debugHurricane
+  const gold = document.createElement('button')
+  gold.type = 'button'
+  gold.textContent = en.debugGold
+  const teleport = document.createElement('details')
+  const teleportTitle = document.createElement('summary')
+  teleportTitle.textContent = en.debugTeleport
+  teleport.append(teleportTitle)
+  for (const [direction, label] of [
+    ['north', en.debugNorthBorder], ['south', en.debugSouthBorder],
+    ['east', en.debugEastBorder], ['west', en.debugWestBorder],
+  ] as const) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.textContent = label
+    button.addEventListener('click', () => {
+      feedback.textContent = ''
+      onAction('debug_teleport', { direction })
+    })
+    teleport.append(button)
+  }
+  const feedback = document.createElement('p')
+  feedback.setAttribute('role', 'status')
+  menu.append(title, lightning, hurricane, gold, teleport, feedback)
+  container.append(menu)
+
+  coordinates.addEventListener('click', () => {
+    menu.hidden = !menu.hidden
+    coordinates.setAttribute('aria-expanded', String(!menu.hidden))
+  })
+  lightning.addEventListener('click', () => {
+    feedback.textContent = ''
+    onAction('debug_lightning')
+  })
+  hurricane.addEventListener('click', () => {
+    feedback.textContent = ''
+    onAction('debug_hurricane')
+  })
+  gold.addEventListener('click', () => {
+    feedback.textContent = ''
+    onAction('debug_gold')
+  })
+
+  function showError(reason: string): void {
+    console.error('Debug action rejected:', reason)
+    feedback.textContent = reason === 'disabled' ? en.debugDisabled
+      : reason === 'no_ship' ? en.debugNoShip
+        : reason === 'no_space' ? en.debugNoSpace
+          : reason === 'gold_limit' ? en.debugGoldLimit : en.debugFailed
+  }
+
+  return { coordinates, showError }
+}

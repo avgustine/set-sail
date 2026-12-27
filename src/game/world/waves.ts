@@ -5,7 +5,11 @@ const waves = [
   { x: -0.33, z: 0.43, amplitude: 0.04, speed: 1.7 },
 ] as const
 
-export function sampleWaves(x: number, z: number, time: number) {
+export interface WaveStrength {
+  value: number
+}
+
+export function sampleWaves(x: number, z: number, time: number, strength = 1) {
   let height = 0
   let slopeX = 0
   let slopeZ = 0
@@ -16,7 +20,7 @@ export function sampleWaves(x: number, z: number, time: number) {
     slopeX += slope * wave.x
     slopeZ += slope * wave.z
   }
-  return { height, slopeX, slopeZ }
+  return { height: height * strength, slopeX: slopeX * strength, slopeZ: slopeZ * strength }
 }
 
 const terms = waves.map((wave) => {
@@ -28,11 +32,13 @@ const terms = waves.map((wave) => {
 })
 
 export const waveShader = `
+  uniform float waveStrength;
+
   float waveHeight(vec2 p, float time) {
-    return ${terms.map((term) => term.height).join(' + ')};
+    return waveStrength * (${terms.map((term) => term.height).join(' + ')});
   }
 
   vec2 waveSlope(vec2 p, float time) {
-    return ${terms.map((term) => term.slope).join(' + ')};
+    return waveStrength * (${terms.map((term) => term.slope).join(' + ')});
   }
 `

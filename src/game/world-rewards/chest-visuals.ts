@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { floatShip } from '../world/water.ts'
-import { sampleWaves, waveShader } from '../world/waves.ts'
+import { sampleWaves, waveShader, type WaveStrength } from '../world/waves.ts'
 
 export interface ChestVisual {
   mesh: THREE.Group
@@ -15,7 +15,7 @@ interface Explosion {
   age: number
 }
 
-export function createChestVisuals(scene: THREE.Scene) {
+export function createChestVisuals(scene: THREE.Scene, waveStrength: WaveStrength = { value: 1 }) {
   const meshes = new Set<THREE.Group>()
   const explosions: Explosion[] = []
   const bodyGeometry = new THREE.BoxGeometry(1.7, 0.8, 1.3)
@@ -33,7 +33,7 @@ export function createChestVisuals(scene: THREE.Scene) {
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
-    uniforms: { time: { value: 0 } },
+    uniforms: { time: { value: 0 }, waveStrength },
     vertexShader: `
       uniform float time;
       varying vec2 ripplePosition;
@@ -115,7 +115,7 @@ export function createChestVisuals(scene: THREE.Scene) {
 
   function update(visual: ChestVisual, camera: THREE.Camera, time: number): void {
     rippleMaterial.uniforms.time.value = time
-    floatShip(visual.mesh, 0, time)
+    floatShip(visual.mesh, 0, time, waveStrength.value)
     visual.healthBar.lookAt(camera.position)
   }
 
@@ -124,7 +124,7 @@ export function createChestVisuals(scene: THREE.Scene) {
     meshes.delete(visual.mesh)
     const { x, z } = visual.mesh.position
     const group = new THREE.Group()
-    group.position.set(x, sampleWaves(x, z, time).height + 0.8, z)
+    group.position.set(x, sampleWaves(x, z, time, waveStrength.value).height + 0.8, z)
     const material = new THREE.MeshBasicMaterial({ color: 0xffa52f, transparent: true })
     const particles: Explosion['particles'] = []
     for (let i = 0; i < 14; i++) {

@@ -1,8 +1,9 @@
 import * as THREE from 'three'
 import { createCoinAppearance, floatCoin } from '../world-rewards/coin-visuals.ts'
+import type { WaveStrength } from '../world/waves.ts'
 import type { OceanCoin } from './ocean'
 
-export function createOnlineGold(scene: THREE.Scene) {
+export function createOnlineGold(scene: THREE.Scene, waveStrength: WaveStrength = { value: 1 }) {
   const { geometry, material } = createCoinAppearance()
   const meshes = new Map<string, THREE.Mesh>()
 
@@ -16,7 +17,7 @@ export function createOnlineGold(scene: THREE.Scene) {
       }
       mesh.position.x = coin.x
       mesh.position.z = coin.z
-      floatCoin(mesh, time)
+      floatCoin(mesh, time, 0, waveStrength.value)
     }
     for (const [id, mesh] of meshes) {
       if (!coins.has(id)) {

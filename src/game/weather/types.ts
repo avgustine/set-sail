@@ -7,4 +7,5 @@ export interface WeatherFrame {
 
 export interface WeatherEffect {
   update(frame: WeatherFrame): void
+  dispose(): void
 }

@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { sampleWaves } from '../world/waves.ts'
+import { sampleWaves, type WaveStrength } from '../world/waves.ts'
 
 interface Burst {
   group: THREE.Group
@@ -19,7 +19,7 @@ interface SinkingShip {
 export const DESTRUCTION_DURATION = 4
 export const EXPLOSION_DURATION = 2.5
 
-export function createImpactEffects(scene: THREE.Scene) {
+export function createImpactEffects(scene: THREE.Scene, waveStrength: WaveStrength = { value: 1 }) {
   const sparkGeometry = new THREE.BoxGeometry(0.16, 0.16, 0.35)
   const smokeGeometry = new THREE.IcosahedronGeometry(1, 1)
   const flashGeometry = new THREE.IcosahedronGeometry(1, 1)
@@ -55,7 +55,7 @@ export function createImpactEffects(scene: THREE.Scene) {
   }
 
   function hit(x: number, z: number, time: number): void {
-    burst(x, sampleWaves(x, z, time).height + 0.7, z, 1, false)
+    burst(x, sampleWaves(x, z, time, waveStrength.value).height + 0.7, z, 1, false)
   }
 
   function explode(source: THREE.Object3D): void {

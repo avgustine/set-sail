@@ -35,13 +35,14 @@ export function createLeaderboard(
   panel.className = 'leaderboard'
   panel.setAttribute('aria-label', en.leaderboard)
   const title = document.createElement('h2')
-  title.textContent = en.leaderboard
+  title.textContent = `${en.onlinePlayers}: 1`
   const list = document.createElement('ol')
   panel.append(title, list)
   container.append(panel)
   let previous = ''
 
   function update(others: readonly Participant[]): void {
+    title.textContent = `${en.onlinePlayers}: ${others.length + 1}`
     const entries = rankLeaderboard({ name: nickname, gold: player.gold, id: playerId }, others)
     const snapshot = JSON.stringify(entries)
     if (snapshot === previous) return

@@ -19,6 +19,13 @@ const shipClasses = {
 export type ShipClass = keyof typeof shipClasses
 export const DEFAULT_SHIP_CLASS: ShipClass = 'sailing'
 
+export function getShipStageByIndex(shipClass: ShipClass, index: number): ShipStage {
+  const stages: readonly ShipStage[] = shipClasses[shipClass].stages
+  const stage = Number.isInteger(index) && index >= 0 ? stages[index] : undefined
+  if (!stage) throw new RangeError(`Unknown stage ${index} for ship class: ${shipClass}`)
+  return stage
+}
+
 export function getShipStage(shipClass: ShipClass, gold: number): ShipStage {
   if (!Number.isSafeInteger(gold) || gold < 0) {
     throw new RangeError('Gold must be a non-negative safe integer')

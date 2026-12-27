@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { createRain } from '../src/game/weather/rain.ts'
 import { cloudinessAt, raininessAt } from '../src/game/weather/conditions.ts'
 import { createWeather } from '../src/game/weather/system.ts'
+import { createOnlineWeather } from '../src/game/network/online-weather.ts'
 
 test('weather varies across zones and changes over time', () => {
   assert.ok(cloudinessAt(-40, 0, 0) < 0.1)
@@ -103,4 +104,26 @@ test('weather system applies conditions and updates its effects', (t) => {
   assert.ok(cloud.material.opacity < 0.05)
   assert.equal(opacity.getX(centerVertex), 0)
   assert.ok(sunlight.intensity > rainySunlight)
+
+  const onlineScene = new THREE.Scene()
+  const synchronized = createOnlineWeather()
+  const serverWeather = { zoneSize: 40, previousSeed: 1, seed: 1, progress: 1, weights: new Map([['rain', 1]]) }
+  synchronized.update(serverWeather)
+  const onlineSunlight = new THREE.DirectionalLight()
+  const onlineWeather = createWeather(onlineScene, new THREE.HemisphereLight(), onlineSunlight, true, synchronized.sample)
+  const frame = { x: 1000, z: -1000, time: 0, weatherTime: 0 }
+  assert.deepEqual(onlineWeather.update(frame), { cloudiness: 1, raininess: 1 })
+  assert.ok(onlineScene.children.some((child) =>
+    child instanceof THREE.Sprite && Math.hypot(child.position.x - 1000, child.position.z + 1000) < 20))
+  const onlineCloud = onlineScene.children.find((child) => child instanceof THREE.Sprite)
+  const onlineRain = onlineScene.children.find((child) => child instanceof THREE.LineSegments)
+  assert.ok(onlineCloud instanceof THREE.Sprite && onlineRain instanceof THREE.LineSegments)
+  assert.ok(onlineCloud.material.opacity > 0.4)
+  assert.ok(onlineRain.geometry.getAttribute('rainOpacity').getX(centerVertex) > 0.5)
+  const rainyOnlineSunlight = onlineSunlight.intensity
+  synchronized.update({ ...serverWeather, weights: new Map([['sunny', 1]]) })
+  assert.deepEqual(onlineWeather.update(frame), { cloudiness: 0, raininess: 0 })
+  assert.equal(onlineCloud.material.opacity, 0)
+  assert.equal(onlineRain.geometry.getAttribute('rainOpacity').getX(centerVertex), 0)
+  assert.ok(onlineSunlight.intensity > rainyOnlineSunlight)
 })

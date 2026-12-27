@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { createProjectileAppearance } from './projectile-visuals.ts'
 import { getShipStage } from './ship-classes.ts'
 import {
   applyProjectileDamage, findProjectileHit, WORLD_HALF_SIZE, type ProjectileTarget, type ShipState,
@@ -32,8 +33,7 @@ export function createProjectiles(
   bots: BotTargets,
   chests: TargetGroup,
 ) {
-  const geometry = new THREE.SphereGeometry(0.3, 10, 8)
-  const material = new THREE.MeshStandardMaterial({ color: 0x30363a })
+  const { geometry, material } = createProjectileAppearance()
   const projectiles: Projectile[] = []
   const lastBotShots = new WeakMap<ShipState, number>()
   let lastShot = -Infinity

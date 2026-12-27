@@ -1,9 +1,9 @@
 import * as THREE from 'three'
 import { WORLD_HALF_SIZE } from '../simulation.ts'
-import { cloudinessAt } from './conditions.ts'
+import { sampleWeatherAt, type WeatherSampler } from './conditions.ts'
 import type { WeatherEffect, WeatherFrame } from './types.ts'
 
-export function createClouds(scene: THREE.Scene): WeatherEffect {
+export function createClouds(scene: THREE.Scene, followPlayer = false, sampleWeather: WeatherSampler = sampleWeatherAt): WeatherEffect {
   const canvas = document.createElement('canvas')
   canvas.width = 256
   canvas.height = 128
@@ -26,6 +26,7 @@ export function createClouds(scene: THREE.Scene): WeatherEffect {
   const clouds: { sprite: THREE.Sprite; x: number; z: number; phase: number }[] = []
 
   const cloudRadius = Math.ceil(WORLD_HALF_SIZE / 18) + 1
+  const gridSize = (cloudRadius * 2 + 1) * 18
   for (let row = -cloudRadius; row <= cloudRadius; row++) {
     for (let column = -cloudRadius; column <= cloudRadius; column++) {
       const phase = (row + 4) * 2.3 + (column + 4) * 1.7
@@ -41,11 +42,13 @@ export function createClouds(scene: THREE.Scene): WeatherEffect {
     }
   }
 
-  function update({ weatherTime: time }: WeatherFrame): void {
+  function update({ x, z, weatherTime: time }: WeatherFrame): void {
     for (const cloud of clouds) {
-      cloud.sprite.position.x = cloud.x + Math.sin(time * 0.04 + cloud.phase) * 3
-      cloud.sprite.position.z = cloud.z + Math.cos(time * 0.03 + cloud.phase) * 2
-      cloud.sprite.material.opacity = cloudinessAt(cloud.sprite.position.x, cloud.sprite.position.z, time) * 0.48
+      const shiftX = followPlayer ? Math.round((x - cloud.x) / gridSize) * gridSize : 0
+      const shiftZ = followPlayer ? Math.round((z - cloud.z) / gridSize) * gridSize : 0
+      cloud.sprite.position.x = cloud.x + shiftX + Math.sin(time * 0.04 + cloud.phase) * 3
+      cloud.sprite.position.z = cloud.z + shiftZ + Math.cos(time * 0.03 + cloud.phase) * 2
+      cloud.sprite.material.opacity = sampleWeather(cloud.sprite.position.x, cloud.sprite.position.z, time).cloudiness * 0.48
     }
   }
 

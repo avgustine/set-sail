@@ -5,6 +5,8 @@ export interface WeatherConditions {
   raininess: number
 }
 
+export type WeatherSampler = (x: number, z: number, time: number) => WeatherConditions
+
 const phases = [
   [-1.4, -0.3, 1.1],
   [-1.5, 0.25, 1.5],

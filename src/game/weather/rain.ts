@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { raininessAt } from './conditions.ts'
+import { sampleWeatherAt, type WeatherSampler } from './conditions.ts'
 import type { WeatherEffect, WeatherFrame } from './types.ts'
 
 const cellSize = 10
@@ -13,7 +13,7 @@ function random(x: number, z: number, seed: number): number {
   return value - Math.floor(value)
 }
 
-export function createRain(scene: THREE.Scene): WeatherEffect {
+export function createRain(scene: THREE.Scene, sampleWeather: WeatherSampler = sampleWeatherAt): WeatherEffect {
   const geometry = new THREE.BufferGeometry()
   const positions = new Float32Array(dropCount * 6)
   const opacity = new Float32Array(dropCount * 2)
@@ -53,7 +53,7 @@ export function createRain(scene: THREE.Scene): WeatherEffect {
       for (let column = -cellRadius; column <= cellRadius; column++) {
         const cellX = centerX + column
         const cellZ = centerZ + row
-        const intensity = raininessAt((cellX + 0.5) * cellSize, (cellZ + 0.5) * cellSize, weatherTime) * 0.55
+        const intensity = sampleWeather((cellX + 0.5) * cellSize, (cellZ + 0.5) * cellSize, weatherTime).raininess * 0.55
         for (let drop = 0; drop < dropsPerCell; drop++) {
           const progress = (time * 0.6 + random(cellX, cellZ, drop * 3 + 2)) % 1
           const dropX = (cellX + random(cellX, cellZ, drop * 3)) * cellSize

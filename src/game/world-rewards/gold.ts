@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { canCollectGold, collectGold, WORLD_HALF_SIZE, type ShipState } from '../simulation.ts'
-import { sampleWaves } from '../world/waves.ts'
+import { createCoinAppearance, floatCoin } from './coin-visuals.ts'
 
 interface Coin {
   mesh: THREE.Mesh
@@ -15,13 +15,13 @@ interface Coin {
 }
 
 export function createGold(scene: THREE.Scene, state: ShipState, updateScore: () => void) {
-  const geometry = new THREE.CylinderGeometry(0.55, 0.55, 0.18, 16)
-  const material = new THREE.MeshStandardMaterial({ color: 0xffc928, metalness: 0.55, roughness: 0.35 })
+  const { geometry, material } = createCoinAppearance()
   const coins: Coin[] = []
 
   function addCoin(x: number, z: number, replenishes: boolean, time: number): Coin {
     const mesh = new THREE.Mesh(geometry, material)
-    mesh.position.set(x, sampleWaves(x, z, time).height + 0.12, z)
+    mesh.position.set(x, 0, z)
+    floatCoin(mesh, time)
     const coin: Coin = { mesh, replenishes }
     coins.push(coin)
     scene.add(mesh)
@@ -81,7 +81,7 @@ export function createGold(scene: THREE.Scene, state: ShipState, updateScore: ()
         height = Math.sin(progress * Math.PI) * 1.2
         if (progress === 1) coin.scatter = undefined
       }
-      coin.mesh.position.y = sampleWaves(coin.mesh.position.x, coin.mesh.position.z, time).height + 0.12 + height
+      floatCoin(coin.mesh, time, height)
       if (coin.scatter) continue
       let collector: ShipState | undefined
       let closestDistance = Infinity

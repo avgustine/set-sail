@@ -99,3 +99,22 @@
 .hud p {
   margin: 0.25rem 0;
 }
+
+.online-name {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  padding: 0.15rem 0.35rem;
+  border-radius: 0.25rem;
+  background: rgb(0 0 0 / 65%);
+  font-size: 0.8rem;
+  pointer-events: none;
+}
+
+.online-exit {
+  position: absolute;
+  right: 1rem;
+  bottom: 1rem;
+  width: auto;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+}

@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { getShipStage, type ShipClass } from './ship-classes.ts'
+import { getShipStage, getShipStageByIndex, type ShipClass } from './ship-classes.ts'
 
 export function createShipFactory() {
   const hullGeometry = new THREE.BoxGeometry(1.7, 0.8, 3.2)
@@ -59,8 +59,7 @@ export function createShipFactory() {
       masts.push(mast)
     }
     let currentStage: ReturnType<typeof getShipStage> | undefined
-    function updateStage(gold: number): void {
-      const stage = getShipStage(shipClass, gold)
+    function applyStage(stage: ReturnType<typeof getShipStage>): void {
       if (stage === currentStage) return
       currentStage = stage
       mesh.scale.setScalar(stage.scale)
@@ -81,7 +80,13 @@ export function createShipFactory() {
         }
       }
     }
+    function updateStage(gold: number): void {
+      applyStage(getShipStage(shipClass, gold))
+    }
+    function updateStageByIndex(index: number): void {
+      applyStage(getShipStageByIndex(shipClass, index))
+    }
     updateStage(0)
-    return { mesh, healthBar, healthFill, updateStage }
+    return { mesh, healthBar, healthFill, updateStage, updateStageByIndex }
   }
 }

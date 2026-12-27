@@ -1,9 +1,10 @@
 import * as THREE from 'three'
 import { createWeather } from '../weather/system'
+import type { WeatherSampler } from '../weather/conditions'
 import { createCameraFollow } from './camera'
 import { createWater } from './water'
 
-export function createWorld(renderer: THREE.WebGLRenderer) {
+export function createWorld(renderer: THREE.WebGLRenderer, followClouds = false, sampleWeather?: WeatherSampler) {
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 250)
   camera.position.set(0, 32, 24)
@@ -18,7 +19,7 @@ export function createWorld(renderer: THREE.WebGLRenderer) {
 
   const water = createWater(sunlight.position)
   scene.add(water.mesh)
-  const weather = createWeather(scene, ambient, sunlight)
+  const weather = createWeather(scene, ambient, sunlight, followClouds, sampleWeather)
 
   function resize(): void {
     camera.aspect = window.innerWidth / window.innerHeight

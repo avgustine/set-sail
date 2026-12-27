@@ -8,7 +8,7 @@ export function createControls(
   canvas: HTMLCanvasElement,
   camera: THREE.Camera,
   state: ShipState,
-  shoot: () => void,
+  shoot?: () => void,
 ) {
   const keys = new Set<string>()
   const raycaster = new THREE.Raycaster()
@@ -42,14 +42,14 @@ export function createControls(
     if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space'].includes(event.code)) {
       event.preventDefault()
       keys.add(event.code)
-      if (mode === 'keyboard' && event.code === 'Space' && !event.repeat) shoot()
+      if (mode === 'keyboard' && event.code === 'Space' && !event.repeat) shoot?.()
     }
   }, options)
   window.addEventListener('keyup', (event) => keys.delete(event.code), options)
   window.addEventListener('blur', () => keys.clear(), options)
   canvas.addEventListener('pointermove', updatePointer, options)
   canvas.addEventListener('pointerdown', (event) => {
-    if (mode === 'mouse' && event.button === 0) {
+    if (mode === 'mouse' && event.button === 0 && shoot) {
       updatePointer(event)
       state.angle = getAimAngle() ?? state.angle
       shoot()

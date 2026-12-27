@@ -4,22 +4,34 @@ import type { ShipState } from '../simulation.ts'
 interface Participant {
   name: string
   gold: number
+  id?: string
 }
 
-export function rankLeaderboard(player: Participant, bots: readonly Participant[]) {
+export function rankLeaderboard(player: Participant, others: readonly Participant[]) {
   const entries = [
-    { ...player, isPlayer: true },
-    ...bots.map((bot) => ({ name: bot.name, gold: bot.gold, isPlayer: false })),
+    { name: player.name, gold: player.gold, id: player.id, isPlayer: true },
+    ...others.map((other) => ({ name: other.name, gold: other.gold, id: other.id, isPlayer: false })),
   ]
-  entries.sort((a, b) => b.gold - a.gold)
-  const ranked = entries.map((entry, index) => ({ ...entry, rank: index + 1 }))
+  const allHaveIds = entries.every((entry) => entry.id !== undefined)
+  entries.sort((a, b) => {
+    const difference = b.gold - a.gold
+    if (difference !== 0 || !allHaveIds || a.id === undefined || b.id === undefined || a.id === b.id) {
+      return difference
+    }
+    return a.id < b.id ? -1 : 1
+  })
+  const ranked = entries.map((entry, index) => ({
+    name: entry.name, gold: entry.gold, isPlayer: entry.isPlayer, rank: index + 1,
+  }))
   const top = ranked.slice(0, 10)
   const playerEntry = ranked.find((entry) => entry.isPlayer)
   if (playerEntry && playerEntry.rank > 10) top.push(playerEntry)
   return top
 }
 
-export function createLeaderboard(container: HTMLElement, nickname: string, player: ShipState) {
+export function createLeaderboard(
+  container: HTMLElement, nickname: string, player: Pick<ShipState, 'gold'>, playerId?: string,
+) {
   const panel = document.createElement('section')
   panel.className = 'leaderboard'
   panel.setAttribute('aria-label', en.leaderboard)
@@ -30,8 +42,8 @@ export function createLeaderboard(container: HTMLElement, nickname: string, play
   container.append(panel)
   let previous = ''
 
-  function update(bots: readonly Participant[]): void {
-    const entries = rankLeaderboard({ name: nickname, gold: player.gold }, bots)
+  function update(others: readonly Participant[]): void {
+    const entries = rankLeaderboard({ name: nickname, gold: player.gold, id: playerId }, others)
     const snapshot = JSON.stringify(entries)
     if (snapshot === previous) return
     previous = snapshot

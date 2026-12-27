@@ -1,10 +1,13 @@
 import * as THREE from 'three'
 import { createClouds } from './clouds.ts'
-import { sampleWeatherAt, type WeatherConditions } from './conditions.ts'
+import { sampleWeatherAt, type WeatherConditions, type WeatherSampler } from './conditions.ts'
 import { createRain } from './rain.ts'
 import type { WeatherEffect, WeatherFrame } from './types.ts'
 
-export function createWeather(scene: THREE.Scene, ambient: THREE.HemisphereLight, sunlight: THREE.DirectionalLight) {
+export function createWeather(
+  scene: THREE.Scene, ambient: THREE.HemisphereLight, sunlight: THREE.DirectionalLight, followClouds = false,
+  sampleWeather: WeatherSampler = sampleWeatherAt,
+) {
   const clearSky = new THREE.Color(0x86bdd0)
   const cloudySky = new THREE.Color(0x818e9a)
   const rainySky = new THREE.Color(0x5f6e7b)
@@ -16,10 +19,10 @@ export function createWeather(scene: THREE.Scene, ambient: THREE.HemisphereLight
   const cloudyGround = new THREE.Color(0x344653)
   const clearSun = new THREE.Color(0xffffff)
   const cloudySun = new THREE.Color(0xc3d1dc)
-  const effects: WeatherEffect[] = [createClouds(scene), createRain(scene)]
+  const effects: WeatherEffect[] = [createClouds(scene, followClouds, sampleWeather), createRain(scene, sampleWeather)]
 
   function update(frame: WeatherFrame): WeatherConditions {
-    const conditions = sampleWeatherAt(frame.x, frame.z, frame.weatherTime)
+    const conditions = sampleWeather(frame.x, frame.z, frame.weatherTime)
     const { cloudiness, raininess } = conditions
     background.copy(clearSky).lerp(cloudySky, cloudiness).lerp(rainySky, raininess * 0.6)
     ambient.color.copy(clearAmbient).lerp(cloudyAmbient, cloudiness)

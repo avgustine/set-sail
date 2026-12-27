@@ -2,6 +2,7 @@ import './styles/base.css'
 import './styles/menu.css'
 import './styles/game.css'
 import { en } from './assets/strings/en'
+import { devFeaturesEnabled } from './dev-features'
 import { startGame, type ControlMode } from './game/game'
 
 document.title = en.title
@@ -76,7 +77,7 @@ playButton.addEventListener('click', () => {
   }
 })
 main.append(heading, nicknameLabel, nicknameInput, controlsLabel, controlsSelect)
-if (import.meta.env.DEV) {
+if (devFeaturesEnabled) {
   const botCountLabel = document.createElement('label')
   botCountInput = document.createElement('input')
   botCountError = document.createElement('p')

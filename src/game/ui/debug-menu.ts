@@ -1,7 +1,8 @@
 import { en } from '../../assets/strings/en.ts'
 
 type DebugDirection = 'north' | 'south' | 'east' | 'west'
-type DebugAction = 'debug_lightning' | 'debug_hurricane' | 'debug_gold' | 'debug_teleport' | 'debug_wind'
+type DebugAction =
+  | 'debug_lightning' | 'debug_hurricane' | 'debug_iceberg' | 'debug_gold' | 'debug_teleport' | 'debug_wind'
 type DebugPayload = { direction: DebugDirection } | { mode: 'calm' | 'max' }
 
 export function createDebugMenu(
@@ -27,6 +28,13 @@ export function createDebugMenu(
   const hurricane = document.createElement('button')
   hurricane.type = 'button'
   hurricane.textContent = en.debugHurricane
+  const iceberg = document.createElement('button')
+  iceberg.type = 'button'
+  iceberg.textContent = en.debugIceberg
+  const events = document.createElement('details')
+  const eventsTitle = document.createElement('summary')
+  eventsTitle.textContent = en.debugEvents
+  events.append(eventsTitle, hurricane, iceberg)
   const gold = document.createElement('button')
   gold.type = 'button'
   gold.textContent = en.debugGold
@@ -65,7 +73,7 @@ export function createDebugMenu(
   }
   const feedback = document.createElement('p')
   feedback.setAttribute('role', 'status')
-  menu.append(title, lightning, hurricane, gold, teleport, wind, feedback)
+  menu.append(title, lightning, events, gold, teleport, wind, feedback)
   container.append(menu)
 
   coordinates.addEventListener('click', () => {
@@ -80,6 +88,10 @@ export function createDebugMenu(
     feedback.textContent = ''
     onAction('debug_hurricane')
   })
+  iceberg.addEventListener('click', () => {
+    feedback.textContent = ''
+    onAction('debug_iceberg')
+  })
   gold.addEventListener('click', () => {
     feedback.textContent = ''
     onAction('debug_gold')
@@ -90,6 +102,7 @@ export function createDebugMenu(
     feedback.textContent = reason === 'disabled' ? en.debugDisabled
       : reason === 'no_ship' ? en.debugNoShip
         : reason === 'no_space' ? en.debugNoSpace
+          : reason === 'iceberg_no_space' ? en.debugIcebergNoSpace
           : reason === 'gold_limit' ? en.debugGoldLimit : en.debugFailed
   }
 

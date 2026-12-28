@@ -65,6 +65,7 @@ export function createOnlineShips(
       interpolateShip(remote.position, player, delta)
       remote.ship.updateStageByIndex(player.stage)
       remote.ship.updateShot(delta)
+      remote.ship.updateFrozen(player.frozen, time)
       remote.ship.mesh.scale.setScalar(player.scale)
       remote.ship.mesh.position.set(remote.position.x, 0, remote.position.z)
       bounds.center.copy(remote.ship.mesh.position)

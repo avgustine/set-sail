@@ -136,3 +136,17 @@ test('ship fire is hidden for missing or false burning state and animates only w
   ship.updateBurning(false, 2)
   assert.equal(fire.visible, false)
 })
+
+test('frozen ships show an animated ice effect', () => {
+  const ship = createShipFactory()(DEFAULT_SHIP_CLASS, false)
+  const effect = ship.mesh.getObjectByName('ship-frozen-effect')
+  assert.ok(effect)
+  assert.equal(effect.visible, false)
+  ship.updateFrozen(true, 1)
+  assert.equal(effect.visible, true)
+  const rotation = effect.rotation.y
+  ship.updateFrozen(true, 2)
+  assert.notEqual(effect.rotation.y, rotation)
+  ship.updateFrozen(false, 3)
+  assert.equal(effect.visible, false)
+})

@@ -16,6 +16,7 @@ import {
 } from './ocean'
 import { createOnlineChests } from './online-chests'
 import { createOnlineGold } from './online-gold'
+import { createOnlineIcebergs } from './online-icebergs'
 import { createOnlineProjectiles } from './online-projectiles'
 import { createOnlineShips, interpolateShip, updateOnlineHealthBar } from './online-ships'
 import { createOnlineWeather } from './online-weather'
@@ -79,6 +80,7 @@ export async function startOnlineGame(
   const impacts = createImpactEffects(world.scene, world.waveStrength)
   const gold = createOnlineGold(world.scene, world.waveStrength)
   const chests = createOnlineChests(world.scene, world.waveStrength)
+  const icebergs = createOnlineIcebergs(world.scene, world.waveStrength)
   const projectiles = createOnlineProjectiles(world.scene, (ownerId) => {
     if (ownerId === room.sessionId) player.playShot()
     else otherShips.playShot(ownerId)
@@ -106,6 +108,7 @@ export async function startOnlineGame(
     otherShips.dispose()
     gold.dispose()
     chests.dispose()
+    icebergs.dispose()
     projectiles.dispose()
     wakes.dispose()
     impacts.dispose()
@@ -230,6 +233,7 @@ export async function startOnlineGame(
     const coins = room.state?.coins
     if (coins) gold.update(coins, time)
     if (room.state?.chests) chests.update(room.state.chests, world.camera, delta, time)
+    if (room.state?.icebergs) icebergs.update(room.state.icebergs, time)
     if (clearFireFeedbackAt && now >= clearFireFeedbackAt) {
       fireFeedback.textContent = ''
       clearFireFeedbackAt = 0
@@ -250,6 +254,7 @@ export async function startOnlineGame(
       player.updateStageByIndex(own.stage)
       player.updateShot(delta)
       player.updateBurning(own.burning, time)
+      player.updateFrozen(own.frozen, time)
       player.mesh.scale.setScalar(own.scale)
       player.mesh.position.set(state.x, 0, state.z)
       floatShip(player.mesh, state.angle, time, world.waveStrength.value)

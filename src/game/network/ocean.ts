@@ -10,6 +10,7 @@ export interface OceanPlayer {
   gold: number
   health: number
   burning: boolean
+  frozen: boolean
   maxHealth: number
   stage: number
   scale: number
@@ -67,6 +68,13 @@ export interface OceanChest {
   hits: number
 }
 
+export interface OceanIceberg {
+  x: number
+  z: number
+  radius: number
+  ttlSeconds: number
+}
+
 export interface OceanLeaderboardEntry {
   id: string
   name: string
@@ -92,6 +100,7 @@ interface OceanState {
   players: Map<string, OceanPlayer>
   coins: Map<string, OceanCoin>
   chests: Map<string, OceanChest>
+  icebergs: Map<string, OceanIceberg>
   projectiles: Map<string, OceanProjectile>
 }
 

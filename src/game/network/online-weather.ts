@@ -3,6 +3,8 @@ import { hurricaneFieldAt, smoothstep } from '../weather/hurricane-field.ts'
 import { getWeatherProfile, mixWeatherAppearance } from '../weather/profiles.ts'
 import type { OceanWeather } from './ocean'
 
+const validWindDirections = new Set(['calm', 'n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'])
+
 // Keep this calculation aligned with the server's weather snapshot algorithm.
 function zoneRandom(seed: number, x: number, z: number): number {
   let value = (seed ^ Math.imul(x, 0x9e3779b1) ^ Math.imul(z, 0x85ebca77)) >>> 0
@@ -31,6 +33,8 @@ export function createOnlineWeather() {
         !Number.isInteger(weather.seed) || weather.seed < 0 || weather.seed > 0xffffffff ||
         !Number.isInteger(weather.previousSeed) || weather.previousSeed < 0 || weather.previousSeed > 0xffffffff ||
         !Number.isFinite(weather.progress) || weather.progress < 0 || weather.progress > 1 ||
+        !validWindDirections.has(weather.windDirection) || !Number.isFinite(weather.windSpeedMS) ||
+        (weather.windDirection === 'calm' ? weather.windSpeedMS !== 0 : weather.windSpeedMS < 1) ||
         !weather.hurricanes || typeof weather.hurricanes[Symbol.iterator] !== 'function') {
       throw new Error('Invalid weather snapshot from server')
     }

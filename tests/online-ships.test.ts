@@ -38,6 +38,28 @@ test('online ship appearance follows the server stage, including when a stage de
   assert.throws(() => ship.updateStageByIndex(3), RangeError)
 })
 
+test('sails trim to the relative wind and billow more strongly with speed', () => {
+  const createShip = createShipFactory()
+  const ship = createShip(DEFAULT_SHIP_CLASS, false)
+  const otherShip = createShip(DEFAULT_SHIP_CLASS, true)
+  const sail = ship.mesh.getObjectByName('sail')
+  const otherSail = otherShip.mesh.getObjectByName('sail')
+  assert.ok(sail instanceof THREE.Mesh && otherSail instanceof THREE.Mesh)
+  const initialScale = sail.scale.z
+  ship.updateWind('e', 12, 0, 1)
+  otherShip.updateWind('e', 12, Math.PI / 2, 1)
+  assert.ok(Math.abs(sail.rotation.y - Math.PI / 2) < 0.01)
+  assert.ok(Math.abs(otherSail.rotation.y) < 0.01)
+  assert.ok(sail.scale.z > initialScale)
+  assert.equal(otherSail.scale.z, sail.scale.z)
+
+  ship.updateWind('calm', 0, 0, 1)
+  assert.ok(Math.abs(sail.rotation.y) < 0.01)
+  assert.ok(sail.scale.z < initialScale + 0.01)
+  ship.updateWind('n', 12, 0, 1)
+  assert.ok(sail.scale.z < -1.8)
+})
+
 test('the first-stage cannon points forward from the bow', () => {
   const ship = createShipFactory()(DEFAULT_SHIP_CLASS, false)
   const cannons = ship.mesh.getObjectsByProperty('name', 'bow-cannon')

@@ -250,10 +250,15 @@ export async function startOnlineGame(
       player.mesh.position.set(state.x, 0, state.z)
       floatShip(player.mesh, state.angle, time, world.waveStrength.value)
       updateOnlineHealthBar(player, own.health, own.maxHealth, world.camera)
-      coordinates.textContent = `${en.coordinates}: X ${formatCoordinate(state.x)} · Y ${formatCoordinate(player.mesh.position.y)} · Z ${formatCoordinate(state.z)}`
+      const currentWind = room.state.weather
+      const direction = currentWind.windDirection === 'calm' ? en.calm : currentWind.windDirection.toUpperCase()
+      coordinates.textContent =
+        `${en.coordinates}: X ${formatCoordinate(state.x)} · Y ${formatCoordinate(player.mesh.position.y)} · Z ${formatCoordinate(state.z)}` +
+        `\n${en.wind}: ${direction} · ${currentWind.windSpeedMS.toFixed(1)} m/s`
       world.follow(state.x, state.z, own.scale, delta, worldSize)
       score.textContent = `${en.gold}: ${own.gold}`
       health.textContent = `${en.health}: ${own.health} / ${own.maxHealth}`
+      player.updateWind(currentWind.windDirection, currentWind.windSpeedMS, state.angle, delta)
       if (time >= nextLeaderboardUpdate) {
         leaderboardScore.gold = own.gold
         const others = [...players]
@@ -262,7 +267,9 @@ export async function startOnlineGame(
         leaderboard.update(others)
         nextLeaderboardUpdate = time + 0.25
       }
-      otherShips.update(players, room.sessionId, delta, time)
+      otherShips.update(
+        players, room.sessionId, delta, time, currentWind.windDirection, currentWind.windSpeedMS,
+      )
       wakes.track(room.sessionId, state.x, state.z, own.scale, delta)
       for (const [id, other] of players) {
         if (id === room.sessionId) continue

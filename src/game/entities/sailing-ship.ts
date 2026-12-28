@@ -57,6 +57,19 @@ export function createSailingShipFactory() {
   const sailMaterial = new THREE.MeshStandardMaterial({
     color: 0xece2c9, roughness: 1, side: THREE.DoubleSide,
   })
+  const windVectors: Readonly<Record<string, { x: number, z: number }>> = {
+    n: { x: 0, z: -1 },
+    ne: { x: Math.SQRT1_2, z: -Math.SQRT1_2 },
+    e: { x: 1, z: 0 },
+    se: { x: Math.SQRT1_2, z: Math.SQRT1_2 },
+    s: { x: 0, z: 1 },
+    sw: { x: -Math.SQRT1_2, z: Math.SQRT1_2 },
+    w: { x: -1, z: 0 },
+    nw: { x: -Math.SQRT1_2, z: -Math.SQRT1_2 },
+  }
+  const calmSailScale = 0.35
+  const sailScalePerMS = 0.125
+  const maxSailScale = 1.85
 
   const sailPositions: number[] = []
   const sailIndices: number[] = []
@@ -127,12 +140,20 @@ export function createSailingShipFactory() {
 
     const masts: { group: THREE.Group; ropes: THREE.Mesh[] }[] = []
     const cannons: { group: THREE.Group; effect: ReturnType<typeof createShotEffect> }[] = []
+    const sails: THREE.Mesh[] = []
+    let sailAngle = 0
+    let sailScale = calmSailScale
 
     function addMast(): void {
       const mast = new THREE.Group()
       mast.name = 'mast'
       const pole = new THREE.Mesh(mastGeometry, woodMaterial)
       pole.position.y = 2.2
+      const sail = new THREE.Mesh(sailGeometry, sailMaterial)
+      sail.name = 'sail'
+      sail.rotation.y = sailAngle
+      sail.scale.z = sailScale
+      sails.push(sail)
       const start = new THREE.Vector3(0, 3.48, 0)
       const ropes = [
         beam(start, new THREE.Vector3(-0.7, 0.88, 0.75), 0.012, ropeMaterial),
@@ -140,7 +161,7 @@ export function createSailingShipFactory() {
         beam(start, new THREE.Vector3(0, 0.88, -1.8), 0.012, ropeMaterial),
       ]
       mast.add(
-        pole, new THREE.Mesh(sailGeometry, sailMaterial),
+        pole, sail,
         beam(new THREE.Vector3(-0.9, 3.1, 0), new THREE.Vector3(0.9, 3.1, 0), 0.04, woodMaterial),
         beam(new THREE.Vector3(-0.76, 1.36, 0), new THREE.Vector3(0.76, 1.36, 0), 0.03, woodMaterial),
         ...ropes,
@@ -203,6 +224,31 @@ export function createSailingShipFactory() {
       for (const cannon of cannons) cannon.effect.update(delta)
     }
 
-    return { group, setAppearance, playShot, updateShot }
+    function updateWind(direction: string, speedMS: number, heading: number, delta: number): void {
+      const vector = direction === 'calm' ? undefined : windVectors[direction]
+      if (direction !== 'calm' && !vector) throw new RangeError(`Unknown wind direction: ${direction}`)
+      const localX = vector ? Math.cos(heading) * vector.x - Math.sin(heading) * vector.z : 0
+      const localZ = vector ? Math.sin(heading) * vector.x + Math.cos(heading) * vector.z : 1
+      let targetAngle = vector ? Math.atan2(localX, localZ) : 0
+      if (targetAngle > Math.PI / 2) targetAngle -= Math.PI
+      else if (targetAngle < -Math.PI / 2) targetAngle += Math.PI
+      const inflation = Math.min(calmSailScale + speedMS * sailScalePerMS, maxSailScale)
+      const billowDirection = vector
+        ? Math.sign(localX * Math.sin(targetAngle) + localZ * Math.cos(targetAngle)) || 1
+        : Math.sign(sailScale) || 1
+      const targetScale = inflation * billowDirection
+      const amount = 1 - Math.exp(-8 * delta)
+      const angleDifference = Math.atan2(
+        Math.sin(2 * (targetAngle - sailAngle)), Math.cos(2 * (targetAngle - sailAngle)),
+      ) / 2
+      sailAngle += angleDifference * amount
+      sailScale += (targetScale - sailScale) * amount
+      for (const sail of sails) {
+        sail.rotation.y = sailAngle
+        sail.scale.z = sailScale
+      }
+    }
+
+    return { group, setAppearance, playShot, updateShot, updateWind }
   }
 }

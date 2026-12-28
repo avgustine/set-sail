@@ -1,10 +1,12 @@
 import { en } from '../../assets/strings/en.ts'
 
 type DebugDirection = 'north' | 'south' | 'east' | 'west'
+type DebugAction = 'debug_lightning' | 'debug_hurricane' | 'debug_gold' | 'debug_teleport' | 'debug_wind'
+type DebugPayload = { direction: DebugDirection } | { mode: 'calm' | 'max' }
 
 export function createDebugMenu(
   container: HTMLElement,
-  onAction: (action: 'debug_lightning' | 'debug_hurricane' | 'debug_gold' | 'debug_teleport', payload?: { direction: DebugDirection }) => void,
+  onAction: (action: DebugAction, payload?: DebugPayload) => void,
 ) {
   const coordinates = document.createElement('button')
   coordinates.type = 'button'
@@ -45,9 +47,25 @@ export function createDebugMenu(
     })
     teleport.append(button)
   }
+  const wind = document.createElement('details')
+  const windTitle = document.createElement('summary')
+  windTitle.textContent = en.debugWind
+  wind.append(windTitle)
+  for (const [mode, label] of [
+    ['calm', en.debugWindCalm], ['max', en.debugWindMaxRandom],
+  ] as const) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.textContent = label
+    button.addEventListener('click', () => {
+      feedback.textContent = ''
+      onAction('debug_wind', { mode })
+    })
+    wind.append(button)
+  }
   const feedback = document.createElement('p')
   feedback.setAttribute('role', 'status')
-  menu.append(title, lightning, hurricane, gold, teleport, feedback)
+  menu.append(title, lightning, hurricane, gold, teleport, wind, feedback)
   container.append(menu)
 
   coordinates.addEventListener('click', () => {

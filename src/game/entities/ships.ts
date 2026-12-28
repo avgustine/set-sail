@@ -46,7 +46,7 @@ export function createShipFactory() {
     updateStageByIndex(0)
     return {
       mesh, healthBar, healthFill, updateStageByIndex, updateBurning: fire.update,
-      playShot: sailingShip.playShot, updateShot: sailingShip.updateShot,
+      playShot: sailingShip.playShot, updateShot: sailingShip.updateShot, updateWind: sailingShip.updateWind,
     }
   }
 }

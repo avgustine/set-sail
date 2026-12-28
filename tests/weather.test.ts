@@ -120,7 +120,8 @@ test('weather system applies conditions and updates its effects', (t) => {
   const onlineScene = new THREE.Scene()
   const synchronized = createOnlineWeather()
   const serverWeather = {
-    zoneSize: 40, previousSeed: 1, seed: 1, progress: 1, weights: new Map([['rain', 1]]),
+    zoneSize: 40, previousSeed: 1, seed: 1, progress: 1,
+    windDirection: 'calm', windSpeedMS: 0, weights: new Map([['rain', 1]]),
     hurricanes: new Map(),
   }
   synchronized.update(serverWeather)

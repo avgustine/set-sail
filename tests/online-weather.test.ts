@@ -9,6 +9,7 @@ const noHurricanes = new Map()
 test('online weather matches server vectors at zone boundaries and during transitions', () => {
   const snapshot: OceanWeather = {
     zoneSize: 40, previousSeed: 0x80000000, seed: 0xffffffff, progress: 0.5,
+    windDirection: 'calm', windSpeedMS: 0,
     weights: new Map([['sunny', 0.85], ['overcast', 0.1], ['rain', 0.15]]),
     hurricanes: noHurricanes,
   }
@@ -45,13 +46,18 @@ test('online weather rejects missing, invalid or unsupported server conditions',
   const weather = createOnlineWeather()
   assert.throws(() => weather.sample(0, 0, 0), /not been received/)
   const snapshot: OceanWeather = {
-    zoneSize: 40, previousSeed: 0, seed: 1, progress: 1, weights: new Map([['sunny', 1]]), hurricanes: noHurricanes,
+    zoneSize: 40, previousSeed: 0, seed: 1, progress: 1,
+    windDirection: 'calm', windSpeedMS: 0, weights: new Map([['sunny', 1]]), hurricanes: noHurricanes,
   }
   assert.throws(() => weather.update({ ...snapshot, weights: new Map() }), /positive weight/)
   assert.throws(() => weather.update({ ...snapshot, weights: new Map([['fog', 1]]) }), /Unsupported.*fog/)
   assert.throws(() => weather.update({ ...snapshot, weights: new Map([['__proto__', 1]]) }), /Unsupported.*__proto__/)
   assert.throws(() => weather.update({ ...snapshot, progress: NaN }), /Invalid weather snapshot/)
   assert.throws(() => weather.update({ ...snapshot, zoneSize: 0 }), /Invalid weather snapshot/)
+  assert.throws(() => weather.update({ ...snapshot, windDirection: 'north' }), /Invalid weather snapshot/)
+  assert.throws(() => weather.update({ ...snapshot, windSpeedMS: NaN }), /Invalid weather snapshot/)
+  assert.throws(() => weather.update({ ...snapshot, windDirection: 'n', windSpeedMS: 0 }),
+    /Invalid weather snapshot/)
   weather.update({ ...snapshot, weights: new Map([['fog', 0], ['overcast', 1]]) })
   assert.deepEqual(weather.sample(0, 0, 0), {
     cloudiness: 1, cloudDensity: 0, darkness: 0, raininess: 0, rainDensity: 0, waveStrength: 1,
@@ -63,6 +69,7 @@ test('thunderstorm blends density, darkness and waves with neighboring weather',
   const weather = createOnlineWeather()
   const snapshot: OceanWeather = {
     zoneSize: 40, previousSeed: 0, seed: 1, progress: 0.5,
+    windDirection: 'calm', windSpeedMS: 0,
     weights: new Map([['sunny', 1], ['thunderstorm', 1]]),
     hurricanes: noHurricanes,
   }
@@ -94,6 +101,7 @@ test('hurricane eye, wall and outer edge blend with the existing weather distrib
   const weather = createOnlineWeather()
   const snapshot: OceanWeather = {
     zoneSize: 40, previousSeed: 0, seed: 1, progress: 0.5,
+    windDirection: 'calm', windSpeedMS: 0,
     weights: new Map([['sunny', 1], ['overcast', 1], ['rain', 1], ['thunderstorm', 1]]),
     hurricanes: new Map([['storm', {
       x: 100, z: -50, eyeRadius: 10, wallRadius: 20, outerRadius: 40, phase: 0, angularVelocity: 0.16, category: 1,
@@ -135,6 +143,7 @@ test('online weather rejects malformed hurricane snapshots without replacing the
   const hurricane = { x: 2, z: 3, eyeRadius: 10, wallRadius: 20, outerRadius: 40, phase: 0, angularVelocity: 0.16, category: 1 }
   const snapshot: OceanWeather = {
     zoneSize: 40, previousSeed: 0, seed: 1, progress: 1,
+    windDirection: 'calm', windSpeedMS: 0,
     weights: new Map([['rain', 1]]), hurricanes: new Map([['storm', hurricane]]),
   }
   weather.update(snapshot)
@@ -158,6 +167,7 @@ test('hurricane categories intensify the wall while overlapping eyes stay sunny'
   const hurricane = { x: 0, z: 0, eyeRadius: 20, wallRadius: 40, outerRadius: 65, phase: 0, angularVelocity: 0.16, category: 1 }
   const snapshot: OceanWeather = {
     zoneSize: 40, previousSeed: 0, seed: 0, progress: 1,
+    windDirection: 'calm', windSpeedMS: 0,
     weights: new Map([['sunny', 1]]), hurricanes: new Map([['a', hurricane]]),
   }
   weather.update(snapshot)

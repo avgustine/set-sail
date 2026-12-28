@@ -74,6 +74,8 @@ export interface OceanWeather {
   previousSeed: number
   seed: number
   progress: number
+  windDirection: string
+  windSpeedMS: number
   weights: ReadonlyMap<string, number>
   hurricanes: ReadonlyMap<string, OceanHurricane>
 }

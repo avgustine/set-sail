@@ -40,7 +40,10 @@ export function createOnlineShips(
   }>()
   const projected = new THREE.Vector3()
 
-  function update(players: ReadonlyMap<string, OceanPlayer>, ownId: string, delta: number, time: number): void {
+  function update(
+    players: ReadonlyMap<string, OceanPlayer>, ownId: string, delta: number, time: number,
+    windDirection: string, windSpeedMS: number,
+  ): void {
     for (const [id, player] of players) {
       if (id === ownId) continue
       let remote = ships.get(id)
@@ -56,6 +59,7 @@ export function createOnlineShips(
       }
       interpolateShip(remote.position, player, delta)
       remote.ship.updateStageByIndex(player.stage)
+      remote.ship.updateWind(windDirection, windSpeedMS, remote.position.angle, delta)
       remote.ship.updateShot(delta)
       remote.ship.updateBurning(player.burning, time)
       remote.ship.mesh.scale.setScalar(player.scale)

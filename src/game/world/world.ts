@@ -26,7 +26,7 @@ export function createWorld(
   const water = createWater(sunlight.position, waveStrength)
   scene.add(water.mesh)
   const waterfall = createWaterfall(scene, waveStrength, sunlight.position)
-  const weather = createWeather(scene, ambient, sunlight, sampleWeather, sampleAppearance, waveStrength, hurricane)
+  const weather = createWeather(scene, ambient, sunlight, sampleWeather, sampleAppearance, waveStrength, hurricane, camera)
 
   function resize(): void {
     camera.aspect = window.innerWidth / window.innerHeight

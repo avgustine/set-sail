@@ -6,7 +6,7 @@ import { CloudPuffMaterial } from '../src/game/weather/cloud-puffs.ts'
 import { createClouds } from '../src/game/weather/clouds.ts'
 import { createLightning, LightningImpactMaterial } from '../src/game/weather/lightning.ts'
 import { createRain } from '../src/game/weather/rain.ts'
-import { createRainNodeMaterial } from '../src/game/weather/rain-node-material.ts'
+import { createRainNodeMaterial, RainNodeMaterial } from '../src/game/weather/rain-node-material.ts'
 import { mixWeatherAppearance } from '../src/game/weather/profiles.ts'
 import { createWeather } from '../src/game/weather/system.ts'
 import { createOnlineWeather } from '../src/game/network/online-weather.ts'
@@ -43,29 +43,48 @@ test('weather profiles preserve the existing lighting across blended conditions'
 
 test('rain particles animate, follow the player, and fade in dry weather', () => {
   const scene = new THREE.Scene()
-  const rain = createRain(scene, (_x, _z, time) => ({
-    cloudiness: time < 100 ? 1 : 0, cloudDensity: 0, darkness: 0, raininess: time < 100 ? 1 : 0,
-    rainDensity: time < 100 ? 1 : 0, waveStrength: 1,
-    cloudRed: 1, cloudGreen: 1, cloudBlue: 1,
-  }))
+  let samples = 0
+  const rain = createRain(scene, (_x, _z, time) => {
+    samples++
+    return {
+      cloudiness: time < 100 ? 1 : 0, cloudDensity: 0, darkness: 0, raininess: time < 100 ? 1 : 0,
+      rainDensity: time < 100 ? 1 : 0, waveStrength: 1,
+      cloudRed: 1, cloudGreen: 1, cloudBlue: 1,
+    }
+  })
   const mesh = scene.children[0]
   assert.ok(mesh instanceof THREE.LineSegments)
+  assert.ok(mesh.material instanceof RainNodeMaterial)
   const positions = mesh.geometry.getAttribute('position')
   const opacity = mesh.geometry.getAttribute('rainOpacity')
+  const endpoints = mesh.geometry.getAttribute('rainEndpoint')
+  const phases = mesh.geometry.getAttribute('rainPhase')
   const centerVertex = (5 * 11 + 5) * 64 * 2
   rain.update({ x: 0, z: 0, time: 0, weatherTime: 0 })
-  const previousY = positions.getY(centerVertex)
+  const positionVersion = positions.version
+  const previousPositions = Float32Array.from(positions.array)
+  assert.equal(samples, 121)
   assert.ok(opacity.getX(centerVertex) > 0.3)
-  rain.update({ x: 0, z: 0, time: 0.4, weatherTime: 0 })
-  assert.notEqual(positions.getY(centerVertex), previousY)
+  assert.equal(endpoints.getX(centerVertex), 0)
+  assert.equal(endpoints.getX(centerVertex + 1), 1)
+  assert.equal(phases.getX(centerVertex), phases.getX(centerVertex + 1))
+  rain.update({ x: 0, z: 0, time: 0.4, weatherTime: 0.05 })
+  assert.equal(samples, 121)
+  assert.equal((mesh.material as RainNodeMaterial).time.value, 0.4)
+  assert.equal(positions.version, positionVersion)
+  assert.deepEqual(positions.array, previousPositions)
+  rain.update({ x: 0, z: 0, time: 0.8, weatherTime: 0.11 })
+  assert.equal(samples, 242)
   rain.update({ x: 0, z: 0, time: 0.8, weatherTime: 140 })
+  assert.equal(samples, 363)
   assert.equal(opacity.getX(centerVertex), 0)
   rain.update({ x: 120, z: -120, time: 1, weatherTime: 0 })
+  assert.equal(samples, 484)
   assert.ok(positions.getX(centerVertex) >= 120 && positions.getX(centerVertex) < 130)
   assert.ok(positions.getZ(centerVertex) >= -120 && positions.getZ(centerVertex) < -110)
 })
 
-test('TSL rain uses the same particles and opacity as the original and releases its material', () => {
+test('GPU rain animates from static particle buffers and releases its material', () => {
   const sample = (_x: number, _z: number, time: number) => ({
     cloudiness: 1, cloudDensity: 1, darkness: 0.2, raininess: time < 5 ? 1 : 0,
     rainDensity: time < 5 ? 2.5 : 0, waveStrength: 2.6, cloudRed: 1, cloudGreen: 1, cloudBlue: 1,
@@ -80,13 +99,15 @@ test('TSL rain uses the same particles and opacity as the original and releases 
   assert.ok(originalMesh instanceof THREE.LineSegments && nodeMesh instanceof THREE.LineSegments)
   assert.equal(nodeMesh.material, nodeMaterial)
   assert.ok(nodeMaterial.opacityNode)
+  let staticPositions: Float32Array | undefined
   for (const time of [0, 0.4, 6]) {
     const frame = { x: 120, z: -120, time, weatherTime: time }
     original.update(frame)
     node.update(frame)
-    for (const name of ['position', 'rainOpacity']) {
-      assert.deepEqual(nodeMesh.geometry.getAttribute(name).array, originalMesh.geometry.getAttribute(name).array)
-    }
+    assert.deepEqual(nodeMesh.geometry.getAttribute('rainOpacity').array, originalMesh.geometry.getAttribute('rainOpacity').array)
+    if (!staticPositions) staticPositions = Float32Array.from(nodeMesh.geometry.getAttribute('position').array)
+    assert.deepEqual(nodeMesh.geometry.getAttribute('position').array, staticPositions)
+    assert.equal(nodeMaterial.time.value, time)
   }
   let disposed = false
   nodeMaterial.addEventListener('dispose', () => { disposed = true })
@@ -126,25 +147,42 @@ test('weather system applies conditions and updates its effects', (t) => {
   }
   synchronized.update(serverWeather)
   const onlineSunlight = new THREE.DirectionalLight()
+  const cloudCamera = new THREE.PerspectiveCamera()
+  cloudCamera.position.set(0, 32, 24)
+  cloudCamera.lookAt(0, 0, 0)
+  cloudCamera.updateMatrixWorld()
   const onlineWeather = createWeather(
     onlineScene, new THREE.HemisphereLight(), onlineSunlight, synchronized.sample, synchronized.appearanceAt,
+    { value: 1 }, undefined, cloudCamera,
   )
   const frame = { x: 1000, z: -1000, time: 0, weatherTime: 0 }
   assert.deepEqual(onlineWeather.update(frame), {
     cloudiness: 1, cloudDensity: 0, darkness: 0, raininess: 1, rainDensity: 1, waveStrength: 1.65,
     cloudRed: 1, cloudGreen: 1, cloudBlue: 1,
   })
-  assert.ok(onlineScene.children.some((child) =>
-    child instanceof THREE.Sprite && Math.hypot(child.position.x - 1000, child.position.z + 1000) < 20))
-  const onlineCloud = onlineScene.children.find((child) => child instanceof THREE.Sprite)
+  const onlineCloud = onlineScene.getObjectByName('weather-cloud-sprites')
   const onlineRain = onlineScene.children.find((child) => child instanceof THREE.LineSegments)
   const onlinePuffs = onlineScene.getObjectByName('weather-cloud-puffs')
-  assert.ok(onlineCloud instanceof THREE.Sprite && onlineRain instanceof THREE.LineSegments)
+  assert.ok(onlineCloud instanceof THREE.InstancedMesh && onlineRain instanceof THREE.LineSegments)
+  assert.equal(onlineCloud.count, 289)
+  assert.equal(onlineCloud.material.type, 'MeshBasicNodeMaterial')
+  assert.ok(onlineCloud.material.opacityNode)
   assert.equal(onlineRain.material.type, 'LineBasicNodeMaterial')
   assert.ok(onlinePuffs instanceof THREE.InstancedMesh && onlinePuffs.material instanceof CloudPuffMaterial)
   assert.equal(onlinePuffs.material.opacity, 0.65)
   assert.ok(onlinePuffs.material.colorNode && onlinePuffs.material.opacityNode)
   assert.equal(onlinePuffs.visible, true)
+  const spriteOpacity = onlineCloud.geometry.getAttribute('cloudOpacity')
+  assert.ok(spriteOpacity.getX(0) > 0.4)
+  const cloudMatrix = new THREE.Matrix4()
+  onlineCloud.getMatrixAt(0, cloudMatrix)
+  assert.ok(Math.hypot(cloudMatrix.elements[12]! - frame.x, cloudMatrix.elements[14]! - frame.z) < 220)
+  const cloudColor = new THREE.Color()
+  onlineCloud.getColorAt(0, cloudColor)
+  assert.deepEqual(cloudColor.toArray(), [1, 1, 1])
+  const cameraFacing = new THREE.Vector3(0, 0, 1).applyQuaternion(cloudCamera.quaternion)
+  const cloudFacing = new THREE.Vector3(cloudMatrix.elements[8]!, cloudMatrix.elements[9]!, cloudMatrix.elements[10]!).normalize()
+  assert.ok(cameraFacing.distanceTo(cloudFacing) < 1e-6)
   const cloudOpacity = onlinePuffs.geometry.getAttribute('cloudOpacity')
   const rainyPuffOpacity = cloudOpacity.getX(0)
   assert.ok(rainyPuffOpacity > 0)
@@ -153,35 +191,37 @@ test('weather system applies conditions and updates its effects', (t) => {
   assert.ok(Math.hypot(puffMatrix.elements[12]! - frame.x, puffMatrix.elements[14]! - frame.z) < 220)
   assert.deepEqual(onlinePuffs.material.focus.toArray(), [frame.x, frame.z])
   const previousPuffX = puffMatrix.elements[12]!
+  const previousCloudX = cloudMatrix.elements[12]!
   onlineWeather.update({ ...frame, x: 2000, z: -2000 })
   onlinePuffs.getMatrixAt(0, puffMatrix)
   assert.ok(puffMatrix.elements[12]! - previousPuffX > 500)
+  onlineCloud.getMatrixAt(0, cloudMatrix)
+  assert.ok(cloudMatrix.elements[12]! - previousCloudX > 500)
   assert.deepEqual(onlinePuffs.material.focus.toArray(), [2000, -2000])
   onlineWeather.update(frame)
-  assert.ok(onlineCloud.material.opacity > 0.4)
-  assert.deepEqual(onlineCloud.material.color.toArray(), [1, 1, 1])
+  assert.ok(spriteOpacity.getX(0) > 0.4)
+  onlineCloud.getColorAt(0, cloudColor)
+  assert.deepEqual(cloudColor.toArray(), [1, 1, 1])
   assert.ok(onlineRain.geometry.getAttribute('rainOpacity').getX(centerVertex) > 0.5)
   const rainyOnlineSunlight = onlineSunlight.intensity
-  const rainClouds = onlineScene.children.filter((child) =>
-    child instanceof THREE.Sprite && child.material.opacity > 0).length
+  const rainClouds = onlineCloud.count
   synchronized.update({ ...serverWeather, weights: new Map([['thunderstorm', 1]]) })
-  onlineWeather.update(frame)
-  const stormClouds = onlineScene.children.filter((child) =>
-    child instanceof THREE.Sprite && child.material.opacity > 0).length
+  onlineWeather.update({ ...frame, weatherTime: 0.11 })
+  const stormClouds = onlineCloud.count
   assert.ok(stormClouds > rainClouds)
-  assert.ok(onlineCloud.material.opacity > 0.48)
+  assert.ok(spriteOpacity.getX(0) > 0.48)
   assert.ok(cloudOpacity.getX(0) > rainyPuffOpacity)
-  assert.ok(onlineCloud.material.color.r < 1)
+  onlineCloud.getColorAt(0, cloudColor)
+  assert.ok(cloudColor.r < 1)
   assert.ok(onlineSunlight.intensity < rainyOnlineSunlight)
   synchronized.update({ ...serverWeather, weights: new Map([['sunny', 1]]) })
-  assert.deepEqual(onlineWeather.update(frame), {
+  assert.deepEqual(onlineWeather.update({ ...frame, weatherTime: 0.22 }), {
     cloudiness: 0, cloudDensity: 0, darkness: 0, raininess: 0, rainDensity: 0, waveStrength: 1,
     cloudRed: 1, cloudGreen: 1, cloudBlue: 1,
   })
-  assert.equal(onlineCloud.material.opacity, 0)
+  assert.equal(onlineCloud.count, 0)
   assert.equal(onlineCloud.visible, false)
   assert.equal(onlinePuffs.visible, false)
-  assert.equal(cloudOpacity.getX(0), 0)
   assert.equal(onlineRain.geometry.getAttribute('rainOpacity').getX(centerVertex), 0)
   assert.ok(onlineSunlight.intensity > rainyOnlineSunlight)
 
@@ -191,21 +231,52 @@ test('weather system applies conditions and updates its effects', (t) => {
     cloudRed: x < 0 ? 0.25 : 0.75, cloudGreen: 0.5, cloudBlue: 1,
   }))
   tintedClouds.update({ x: 0, z: 0, time: 0, weatherTime: 0 })
-  for (const cloud of tintedScene.children.filter((child) => child instanceof THREE.Sprite)) {
-    assert.ok(cloud instanceof THREE.Sprite)
-    assert.deepEqual(cloud.material.color.toArray(), [cloud.position.x < 0 ? 0.25 : 0.75, 0.5, 1])
+  const tintedCloudBatch = tintedScene.getObjectByName('weather-cloud-sprites')
+  assert.ok(tintedCloudBatch instanceof THREE.InstancedMesh)
+  assert.equal(tintedScene.children.filter((child) => child.name === 'weather-cloud-sprites').length, 1)
+  const tintedCloudMatrix = new THREE.Matrix4()
+  const tintedCloudColor = new THREE.Color()
+  for (let i = 0; i < tintedCloudBatch.count; i++) {
+    tintedCloudBatch.getMatrixAt(i, tintedCloudMatrix)
+    tintedCloudBatch.getColorAt(i, tintedCloudColor)
+    assert.deepEqual(tintedCloudColor.toArray(), [tintedCloudMatrix.elements[12]! < 0 ? 0.25 : 0.75, 0.5, 1])
   }
   const tintedPuffs = tintedScene.getObjectByName('weather-cloud-puffs')
   assert.ok(tintedPuffs instanceof THREE.InstancedMesh && tintedPuffs.material instanceof CloudPuffMaterial)
   const puffColor = new THREE.Color()
   tintedPuffs.getColorAt(0, puffColor)
   assert.deepEqual(puffColor.toArray(), [0.25, 0.5, 1])
+
+  let cloudSamples = 0
+  const cadenceScene = new THREE.Scene()
+  const cadenceClouds = createClouds(cadenceScene, () => {
+    cloudSamples++
+    return {
+      cloudiness: 0, cloudDensity: 0, darkness: 0, raininess: 0, rainDensity: 0, waveStrength: 1,
+      cloudRed: 1, cloudGreen: 1, cloudBlue: 1,
+    }
+  })
+  cadenceClouds.update({ x: 0, z: 0, time: 0, weatherTime: 0 })
+  assert.equal(cloudSamples, 578)
+  cadenceClouds.update({ x: 0, z: 0, time: 0.05, weatherTime: 0.05 })
+  assert.equal(cloudSamples, 578)
+  cadenceClouds.update({ x: 0, z: 0, time: 0.11, weatherTime: 0.11 })
+  assert.equal(cloudSamples, 1156)
+  cadenceClouds.dispose()
+  assert.equal(cadenceScene.children.length, 0)
   let normalPuffsDisposed = false
   let normalPuffMaterialDisposed = false
+  let cloudBatchDisposed = false
+  let cloudGeometryDisposed = false
+  let cloudMaterialDisposed = false
   tintedPuffs.geometry.addEventListener('dispose', () => { normalPuffsDisposed = true })
   tintedPuffs.material.addEventListener('dispose', () => { normalPuffMaterialDisposed = true })
+  tintedCloudBatch.addEventListener('dispose', () => { cloudBatchDisposed = true })
+  tintedCloudBatch.geometry.addEventListener('dispose', () => { cloudGeometryDisposed = true })
+  tintedCloudBatch.material.addEventListener('dispose', () => { cloudMaterialDisposed = true })
   tintedClouds.dispose()
   assert.ok(normalPuffsDisposed && normalPuffMaterialDisposed)
+  assert.ok(cloudBatchDisposed && cloudGeometryDisposed && cloudMaterialDisposed)
 
   const cycloneScene = new THREE.Scene()
   const first = { x: 10, z: -5, eyeRadius: 20, wallRadius: 40, outerRadius: 65, phase: 0, angularVelocity: 0.16, category: 1 }
@@ -270,13 +341,18 @@ test('weather system applies conditions and updates its effects', (t) => {
   assert.ok(puffScale.y > 0)
   second.x = first.x
   second.z = first.z
-  cycloneClouds.update(cycloneFrame)
+  cycloneClouds.update({ ...cycloneFrame, weatherTime: 10.11 })
   weakBase.getMatrixAt(0, matrix)
   assert.ok(new THREE.Vector3().setFromMatrixScale(matrix).x < originalScale)
+  const maskVersion = weakBase.instanceMatrix.version
+  cycloneClouds.update({ ...cycloneFrame, weatherTime: 10.15 })
+  assert.equal(weakBase.instanceMatrix.version, maskVersion)
+  cycloneClouds.update({ ...cycloneFrame, weatherTime: 10.22 })
+  assert.ok(weakBase.instanceMatrix.version > maskVersion)
   puffs.getMatrixAt(0, matrix)
   assert.ok(new THREE.Vector3().setFromMatrixScale(matrix).y < puffScale.y)
   second.x = -200
-  cycloneClouds.update(cycloneFrame)
+  cycloneClouds.update({ ...cycloneFrame, weatherTime: 10.22 })
   weakBase.getMatrixAt(0, matrix)
   assert.ok(Math.abs(new THREE.Vector3().setFromMatrixScale(matrix).x - originalScale) < 1e-6)
   puffs.getMatrixAt(0, matrix)
@@ -326,10 +402,10 @@ test('thunderstorm rain contains more visible drops than ordinary rain', () => {
   rain.update(frame)
   assert.equal(countVisible(), 16)
   density = 2.5
-  rain.update(frame)
+  rain.update({ ...frame, weatherTime: 0.11 })
   assert.equal(countVisible(), 40)
   density = 4
-  rain.update(frame)
+  rain.update({ ...frame, weatherTime: 0.22 })
   assert.equal(countVisible(), 64)
 })
 

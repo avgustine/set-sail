@@ -10,11 +10,11 @@ import type { WaveStrength } from '../world/waves.ts'
 export function createWeather(
   scene: THREE.Scene, ambient: THREE.HemisphereLight, sunlight: THREE.DirectionalLight,
   sampleWeather: WeatherSampler, sampleAppearance: WeatherAppearanceSampler, waveStrength: WaveStrength = { value: 1 },
-  hurricane?: HurricaneSampler,
+  hurricane?: HurricaneSampler, camera?: THREE.Camera,
 ) {
   const background = mixWeatherAppearance(new Map([['sunny', 1]])).sky
   scene.background = background
-  const effects: WeatherEffect[] = [createClouds(scene, sampleWeather, hurricane), createRain(scene, sampleWeather)]
+  const effects: WeatherEffect[] = [createClouds(scene, sampleWeather, hurricane, camera), createRain(scene, sampleWeather)]
   const lightning = createLightning(scene, waveStrength)
   let strikeDarkness = 0
 

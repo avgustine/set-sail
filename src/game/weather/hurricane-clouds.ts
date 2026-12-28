@@ -7,6 +7,7 @@ const wallCount = 40
 const armCount = 5
 const cloudsPerArm = 38
 const cloudCount = wallCount + armCount * cloudsPerArm
+const maskRefreshInterval = 0.1
 
 function variation(index: number, salt: number): number {
   const value = Math.sin(index * 127.1 + salt * 311.7) * 43758.5453
@@ -71,6 +72,7 @@ export function createHurricaneClouds(scene: THREE.Scene) {
   let previousZ = 0
   let previousVelocity = 0
   let phaseObservedAt = 0
+  let lastMaskUpdate = Number.NEGATIVE_INFINITY
   let wasActive = false
   let wasMasked = false
   let baseMatrices: Float32Array[] = []
@@ -200,6 +202,8 @@ export function createHurricaneClouds(scene: THREE.Scene) {
       }
       return
     }
+    if (wasMasked && time >= lastMaskUpdate && time - lastMaskUpdate < maskRefreshInterval) return
+
     const cosine = Math.cos(group.rotation.y)
     const sine = Math.sin(group.rotation.y)
     const base = baseMatrices[0]!
@@ -223,6 +227,7 @@ export function createHurricaneClouds(scene: THREE.Scene) {
       }
     }
     for (const mesh of meshes) mesh.instanceMatrix.needsUpdate = true
+    lastMaskUpdate = time
     wasMasked = true
   }
 

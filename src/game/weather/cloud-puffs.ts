@@ -37,7 +37,7 @@ export class CloudPuffMaterial extends MeshBasicNodeMaterial {
 }
 
 export function createCloudPuffs(count: number) {
-  const geometry = new THREE.SphereGeometry(1, 16, 12)
+  const geometry = new THREE.SphereGeometry(1, 10, 8)
   const opacity = new THREE.InstancedBufferAttribute(new Float32Array(count).fill(1), 1)
   geometry.setAttribute('cloudOpacity', opacity)
   const material = new CloudPuffMaterial()

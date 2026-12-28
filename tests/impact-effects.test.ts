@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as THREE from 'three'
+import { ClippingGroup } from 'three/webgpu'
 import { createImpactEffects, DESTRUCTION_DURATION } from '../src/game/entities/impact-effects.ts'
 import { createShipFactory } from '../src/game/entities/ships.ts'
 import { DEFAULT_SHIP_CLASS } from '../src/game/entities/ship-classes.ts'
@@ -36,6 +37,9 @@ test('a sinking ship separates into two clipped halves and cleans up cloned mate
   const wreck = scene.getObjectByName('sinking-ship')!
   const bow = wreck.getObjectByName('bow-half')!
   const stern = wreck.getObjectByName('stern-half')!
+  assert.ok(bow instanceof ClippingGroup)
+  assert.ok(stern instanceof ClippingGroup)
+  assert.equal(bow.clippingPlanes.length, 1)
   const bowStart = bow.position.z
   const sternStart = stern.position.z
   const clone = bow.getObjectByProperty('type', 'Mesh') as THREE.Mesh

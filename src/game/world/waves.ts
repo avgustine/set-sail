@@ -1,3 +1,6 @@
+import type { Node } from 'three/webgpu'
+import { Fn, float, vec2 } from 'three/tsl'
+
 const waves = [
   { x: 0.18, z: 0.10, amplitude: 0.22, speed: 0.75 },
   { x: -0.12, z: 0.28, amplitude: 0.13, speed: 1.05 },
@@ -5,10 +8,27 @@ const waves = [
   { x: -0.33, z: 0.43, amplitude: 0.04, speed: 1.7 },
 ] as const
 
+export const waveHeightNode = Fn(([p, time, strength]: [Node<'vec2'>, Node<'float'>, Node<'float'>]) => {
+  let height: Node<'float'> = float(0)
+  for (const wave of waves) {
+    const phase = p.dot(vec2(wave.x, wave.z)).add(time.mul(wave.speed))
+    height = height.add(phase.sin().mul(wave.amplitude))
+  }
+  return height.mul(strength)
+})
+
+export const waveSlopeNode = Fn(([p, time, strength]: [Node<'vec2'>, Node<'float'>, Node<'float'>]) => {
+  let slope: Node<'vec2'> = vec2(0, 0)
+  for (const wave of waves) {
+    const phase = p.dot(vec2(wave.x, wave.z)).add(time.mul(wave.speed))
+    slope = slope.add(phase.cos().mul(wave.amplitude).mul(vec2(wave.x, wave.z)))
+  }
+  return slope.mul(strength)
+})
+
 export interface WaveStrength {
   value: number
 }
-
 export function sampleWaves(x: number, z: number, time: number, strength = 1) {
   let height = 0
   let slopeX = 0
@@ -22,23 +42,3 @@ export function sampleWaves(x: number, z: number, time: number, strength = 1) {
   }
   return { height: height * strength, slopeX: slopeX * strength, slopeZ: slopeZ * strength }
 }
-
-const terms = waves.map((wave) => {
-  const phase = `(${wave.x.toFixed(6)} * p.x + ${wave.z.toFixed(6)} * p.y + ${wave.speed.toFixed(6)} * time)`
-  return {
-    height: `${wave.amplitude.toFixed(6)} * sin${phase}`,
-    slope: `${wave.amplitude.toFixed(6)} * cos${phase} * vec2(${wave.x.toFixed(6)}, ${wave.z.toFixed(6)})`,
-  }
-})
-
-export const waveShader = `
-  uniform float waveStrength;
-
-  float waveHeight(vec2 p, float time) {
-    return waveStrength * (${terms.map((term) => term.height).join(' + ')});
-  }
-
-  vec2 waveSlope(vec2 p, float time) {
-    return waveStrength * (${terms.map((term) => term.slope).join(' + ')});
-  }
-`

@@ -37,7 +37,7 @@ export function createClouds(scene: THREE.Scene, sampleWeather: WeatherSampler, 
   puffs.visible = false
   puffs.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
   puffOpacity.setUsage(THREE.DynamicDrawUsage)
-  puffMaterial.uniforms.opacity!.value = 0.65
+  puffMaterial.opacity = 0.65
   scene.add(puffs)
   let puffIndex = 0
   for (let row = -cloudRadius; row <= cloudRadius; row++) {
@@ -63,7 +63,7 @@ export function createClouds(scene: THREE.Scene, sampleWeather: WeatherSampler, 
   function update({ x, z, weatherTime: time }: WeatherFrame): void {
     const hurricanes = sampleHurricane?.()
     let visiblePuffs = false
-    puffMaterial.uniforms.focus!.value.set(x, z)
+    puffMaterial.focus.set(x, z)
     for (const cloud of clouds) {
       const shiftX = Math.round((x - cloud.x) / gridSize) * gridSize
       const shiftZ = Math.round((z - cloud.z) / gridSize) * gridSize

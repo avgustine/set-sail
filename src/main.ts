@@ -79,7 +79,7 @@ playButton.addEventListener('click', async () => {
       import('./game/network/ocean'), import('./game/network/online-game'),
     ])
     room = await connectToOcean(nickname)
-    if (startOnlineGame(app, nickname, mode, room, (error) => {
+    if (await startOnlineGame(app, nickname, mode, room, (error) => {
       app.append(main)
       errorMessage.textContent = error ?? ''
       nicknameInput.focus()

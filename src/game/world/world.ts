@@ -6,7 +6,8 @@ import { createWater } from './water'
 import { CLIFF_OFFSET, WATERFALL_CURVE_RADIUS, createWaterfall } from './waterfall'
 
 export function createWorld(
-  renderer: THREE.WebGLRenderer, sampleWeather: WeatherSampler, sampleAppearance: WeatherAppearanceSampler,
+  renderer: { setSize(width: number, height: number): void },
+  sampleWeather: WeatherSampler, sampleAppearance: WeatherAppearanceSampler,
   hurricane?: HurricaneSampler,
 ) {
   const scene = new THREE.Scene()

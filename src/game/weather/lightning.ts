@@ -1,13 +1,30 @@
 import * as THREE from 'three'
+import { MeshBasicNodeMaterial } from 'three/webgpu'
+import { float, smoothstep, uniform, uv, vec3 } from 'three/tsl'
 import { sampleWaves, type WaveStrength } from '../world/waves.ts'
 import type { WeatherFrame } from './types.ts'
+
+export class LightningImpactMaterial extends MeshBasicNodeMaterial {
+  readonly progress = uniform(0)
+
+  constructor() {
+    super({ transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, fog: false })
+    const radius = uv().sub(0.5).length().mul(2)
+    const ringRadius = this.progress.mul(0.8).add(0.08)
+    const ring = float(1).sub(smoothstep(0.02, 0.07, radius.sub(ringRadius).abs()))
+    const fade = float(1).sub(this.progress)
+    const center = float(1).sub(smoothstep(0, 0.5, radius)).mul(fade)
+    this.colorNode = vec3(0.42, 0.78, 1)
+    this.opacityNode = ring.mul(0.8).add(center.mul(0.7)).mul(fade)
+  }
+}
 
 interface StrikeEffect {
   root: THREE.Group
   bolt: THREE.Group
   core: THREE.MeshBasicMaterial
   glow: THREE.MeshBasicMaterial
-  impact: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>
+  impact: THREE.Mesh<THREE.PlaneGeometry, LightningImpactMaterial>
   splash: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial>
   light: THREE.PointLight
   started: number
@@ -83,31 +100,7 @@ export function createLightning(scene: THREE.Scene, waveStrength: WaveStrength =
     main.frustumCulled = false
     halo.frustumCulled = false
     bolt.add(halo, main)
-    const impact = new THREE.Mesh(impactGeometry, new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
-      uniforms: { progress: { value: 0 } },
-      vertexShader: `
-        varying vec2 vUv;
-        void main() {
-          vUv = uv;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }
-      `,
-      fragmentShader: `
-        uniform float progress;
-        varying vec2 vUv;
-        void main() {
-          float radius = length(vUv - 0.5) * 2.0;
-          float ringRadius = 0.08 + progress * 0.8;
-          float ring = 1.0 - smoothstep(0.02, 0.07, abs(radius - ringRadius));
-          float center = (1.0 - smoothstep(0.0, 0.5, radius)) * (1.0 - progress);
-          float alpha = (ring * 0.8 + center * 0.7) * (1.0 - progress);
-          gl_FragColor = vec4(0.42, 0.78, 1.0, alpha);
-          #include <tonemapping_fragment>
-          #include <colorspace_fragment>
-        }
-      `,
-    }))
+    const impact = new THREE.Mesh(impactGeometry, new LightningImpactMaterial())
     impact.name = 'lightning-impact'
     impact.rotation.x = -Math.PI / 2
     impact.position.y = 0.15
@@ -147,7 +140,7 @@ export function createLightning(scene: THREE.Scene, waveStrength: WaveStrength =
       effect.bolt.visible = flash > 0
       effect.core.opacity = flash * flicker
       effect.glow.opacity = flash * flicker * 0.28
-      effect.impact.material.uniforms.progress.value = age / duration
+      effect.impact.material.progress.value = age / duration
       const positions = effect.splash.geometry.getAttribute('position')
       for (let particle = 0; particle < positions.count; particle++) {
         const angle = particle * 2.4

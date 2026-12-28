@@ -80,7 +80,7 @@ export function createHurricaneClouds(scene: THREE.Scene) {
     lowerMaterial.opacity = 0.25 + severity * 0.12
     upperMaterial.opacity = 0.17 + severity * 0.06
     wispMaterial.opacity = 0.12 + severity * 0.06
-    puffMaterial.uniforms.opacity!.value = 0.42 + severity * 0.08
+    puffMaterial.opacity = 0.42 + severity * 0.08
     for (let i = 0; i < cloudCount; i++) {
       const wall = i < wallCount
       let radius: number
@@ -186,7 +186,7 @@ export function createHurricaneClouds(scene: THREE.Scene) {
     group.position.set(hurricane.x, 0, hurricane.z)
     group.visible = true
     wasActive = true
-    puffMaterial.uniforms.focus!.value.set(playerX, playerZ)
+    puffMaterial.focus.set(playerX, playerZ)
     const otherEyes = [...hurricanes].filter(([id, other]) => id !== ownId &&
       Math.hypot(other.x - hurricane.x, other.z - hurricane.z) <
         hurricane.outerRadius * 1.04 + other.eyeRadius + 20).map(([, other]) => other)

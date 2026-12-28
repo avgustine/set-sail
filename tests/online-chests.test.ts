@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as THREE from 'three'
 import { createOnlineChests } from '../src/game/network/online-chests.ts'
+import { ChestRippleNodeMaterial } from '../src/game/world-rewards/chest-visuals.ts'
 
 test('online chests follow server damage, destruction and respawn for each client', () => {
   const scenes = [new THREE.Scene(), new THREE.Scene()]
@@ -35,8 +36,9 @@ test('online chests follow server damage, destruction and respawn for each clien
     assert.equal(chest.position.x, 5)
     const ripples = chest.getObjectByName('chest-ripples')
     assert.ok(ripples instanceof THREE.Mesh)
-    assert.ok(ripples.material instanceof THREE.ShaderMaterial)
-    assert.equal(ripples.material.uniforms.time.value, 1)
+    assert.ok(ripples.material instanceof ChestRippleNodeMaterial)
+    assert.ok(ripples.material.positionNode && ripples.material.opacityNode && ripples.material.colorNode)
+    assert.equal(ripples.material.time.value, 1)
     assert.equal(chest.children.at(-1)!.children.filter((piece) => piece.visible).length, 1)
   }
 

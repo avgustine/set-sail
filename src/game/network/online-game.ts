@@ -1,4 +1,4 @@
-import * as THREE from 'three'
+import { WebGPURenderer } from 'three/webgpu'
 import { en } from '../../assets/strings/en'
 import { createControls, type ControlMode } from '../controls'
 import { createImpactEffects, DESTRUCTION_DURATION, EXPLOSION_DURATION } from '../entities/impact-effects'
@@ -20,22 +20,22 @@ import { createOnlineProjectiles } from './online-projectiles'
 import { createOnlineShips, interpolateShip, updateOnlineHealthBar } from './online-ships'
 import { createOnlineWeather } from './online-weather'
 
-export function startOnlineGame(
+export async function startOnlineGame(
   container: HTMLElement,
   nickname: string,
   mode: ControlMode,
   room: OceanRoom,
   onFinish: (error?: string) => void,
-): boolean {
-  let renderer: THREE.WebGLRenderer
+): Promise<boolean> {
+  const renderer = new WebGPURenderer({ antialias: true })
   try {
-    renderer = new THREE.WebGLRenderer({ antialias: true })
+    await renderer.init()
   } catch (error) {
-    console.error('Failed to initialize WebGL:', error)
+    renderer.dispose()
+    console.error('Failed to initialize WebGPU:', error)
     return false
   }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
-  renderer.localClippingEnabled = true
   renderer.setSize(window.innerWidth, window.innerHeight)
   renderer.domElement.setAttribute('aria-label', en.onlineCanvasLabel)
 
@@ -111,7 +111,6 @@ export function startOnlineGame(
     buoys.dispose()
     world.dispose()
     renderer.dispose()
-    renderer.forceContextLoss()
     game.remove()
     void room.leave().catch((leaveError: unknown) => console.error('Failed to leave room:', leaveError))
     onFinish(error)

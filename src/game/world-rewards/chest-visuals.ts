@@ -1,6 +1,8 @@
 import * as THREE from 'three'
+import { MeshBasicNodeMaterial, type Node } from 'three/webgpu'
+import { Fn, float, modelPosition, modelWorldMatrixInverse, positionGeometry, smoothstep, uniform, varying, vec2, vec3, vec4 } from 'three/tsl'
 import { floatShip } from '../world/water.ts'
-import { sampleWaves, waveShader, type WaveStrength } from '../world/waves.ts'
+import { sampleWaves, waveHeightNode, type WaveStrength } from '../world/waves.ts'
 
 export interface ChestVisual {
   mesh: THREE.Group
@@ -13,6 +15,36 @@ interface Explosion {
   material: THREE.MeshBasicMaterial
   particles: { mesh: THREE.Mesh; velocity: THREE.Vector3 }[]
   age: number
+}
+
+export class ChestRippleNodeMaterial extends MeshBasicNodeMaterial {
+  readonly time = uniform(0)
+  readonly waveStrength = uniform(1)
+
+  constructor() {
+    super({ transparent: true, depthWrite: false, side: THREE.DoubleSide })
+    const ripplePosition = varying(positionGeometry.xy)
+    const rippleCenter = modelPosition.xz
+    const worldPosition = vec3(
+      rippleCenter.x.add(ripplePosition.x),
+      waveHeightNode(rippleCenter.add(ripplePosition), this.time, this.waveStrength).add(0.06),
+      rippleCenter.y.add(ripplePosition.y),
+    )
+    this.positionNode = modelWorldMatrixInverse.mul(vec4(worldPosition, 1)).xyz
+
+    const ripple = Fn(([distance, phase]: [Node<'float'>, Node<'float'>]) => {
+      const radius = phase.mul(2.4).add(1.1)
+      const line = float(1).sub(smoothstep(0.035, 0.13, distance.sub(radius).abs()))
+      const fade = smoothstep(0, 0.2, phase).mul(float(1).sub(smoothstep(0.65, 1, phase)))
+      return line.mul(fade)
+    })
+    const offset = rippleCenter.dot(vec2(127.1, 311.7)).sin().mul(43758.5453).fract()
+    const phase = this.time.mul(0.35).add(offset).fract()
+    const distance = ripplePosition.length()
+    const opacity = ripple(distance, phase).add(ripple(distance, phase.add(0.5).fract())).mul(0.55)
+    this.colorNode = vec3(0.86, 0.96, 0.95)
+    this.opacityNode = opacity
+  }
 }
 
 export function createChestVisuals(scene: THREE.Scene, waveStrength: WaveStrength = { value: 1 }) {
@@ -29,48 +61,8 @@ export function createChestVisuals(scene: THREE.Scene, waveStrength: WaveStrengt
   const lidMaterial = new THREE.MeshStandardMaterial({ color: 0x9b6333 })
   const metalMaterial = new THREE.MeshStandardMaterial({ color: 0xf0bb41, metalness: 0.5, roughness: 0.4 })
   const healthMaterial = new THREE.MeshBasicMaterial({ color: 0xf6d16a, side: THREE.DoubleSide })
-  const rippleMaterial = new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    uniforms: { time: { value: 0 }, waveStrength },
-    vertexShader: `
-      uniform float time;
-      varying vec2 ripplePosition;
-      varying vec2 rippleCenter;
-      ${waveShader}
-
-      void main() {
-        ripplePosition = position.xy;
-        rippleCenter = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xz;
-        vec2 p = rippleCenter + ripplePosition;
-        vec3 world = vec3(p.x, waveHeight(p, time) + 0.06, p.y);
-        gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
-      }
-    `,
-    fragmentShader: `
-      uniform float time;
-      varying vec2 ripplePosition;
-      varying vec2 rippleCenter;
-
-      float ripple(float distanceFromCenter, float phase) {
-        float radius = 1.1 + phase * 2.4;
-        float line = 1.0 - smoothstep(0.035, 0.13, abs(distanceFromCenter - radius));
-        float fade = smoothstep(0.0, 0.2, phase) * (1.0 - smoothstep(0.65, 1.0, phase));
-        return line * fade;
-      }
-
-      void main() {
-        float offset = fract(sin(dot(rippleCenter, vec2(127.1, 311.7))) * 43758.5453);
-        float phase = fract(time * 0.35 + offset);
-        float distanceFromCenter = length(ripplePosition);
-        float opacity = (ripple(distanceFromCenter, phase) + ripple(distanceFromCenter, fract(phase + 0.5))) * 0.55;
-        gl_FragColor = vec4(0.86, 0.96, 0.95, opacity);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }
-    `,
-  })
+  const rippleMaterial = new ChestRippleNodeMaterial()
+  rippleMaterial.waveStrength.value = waveStrength.value
 
   function create(x: number, z: number): ChestVisual {
     const mesh = new THREE.Group()
@@ -114,7 +106,8 @@ export function createChestVisuals(scene: THREE.Scene, waveStrength: WaveStrengt
   }
 
   function update(visual: ChestVisual, camera: THREE.Camera, time: number): void {
-    rippleMaterial.uniforms.time.value = time
+    rippleMaterial.time.value = time
+    rippleMaterial.waveStrength.value = waveStrength.value
     floatShip(visual.mesh, 0, time, waveStrength.value)
     visual.healthBar.lookAt(camera.position)
   }

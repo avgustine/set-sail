@@ -2,13 +2,18 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as THREE from 'three'
 import { sampleWaves } from '../src/game/world/waves.ts'
-import { createWater, floatShip } from '../src/game/world/water.ts'
-import { createShipWakes } from '../src/game/world/ship-wakes.ts'
+import { createWater, floatShip, WaterNodeMaterial } from '../src/game/world/water.ts'
+import { createShipWakes, ShipWakeNodeMaterial } from '../src/game/world/ship-wakes.ts'
+import { ChestRippleNodeMaterial } from '../src/game/world-rewards/chest-visuals.ts'
 import { createOnlineChests } from '../src/game/network/online-chests.ts'
 import { createOnlineGold } from '../src/game/network/online-gold.ts'
 import { createOnlineProjectiles } from '../src/game/network/online-projectiles.ts'
 import { createBoundaryBuoys } from '../src/game/world/boundary-buoys.ts'
 import { CLIFF_OFFSET, WATERFALL_CURVE_RADIUS, createWaterfall } from '../src/game/world/waterfall.ts'
+import {
+  WaterfallCloudNodeMaterial, WaterfallMistNodeMaterial, WaterfallSprayNodeMaterial,
+  WaterfallSurfaceNodeMaterial, WaterfallVeilNodeMaterial,
+} from '../src/game/world/waterfall-node-materials.ts'
 
 test('waves change over time and stay within their combined amplitude', () => {
   const first = sampleWaves(3, -7, 0)
@@ -45,17 +50,32 @@ test('storm wave strength is shared by the water and floating visuals', () => {
   assert.ok(Math.abs(wave.slopeX - calm.slopeX * strength.value) < 1e-12)
   floatShip(ship, 0, time, strength.value)
   assert.equal(ship.position.y, wave.height)
-  assert.equal(water.mesh.material.uniforms.waveStrength, strength)
+  assert.ok(water.mesh.material instanceof WaterNodeMaterial)
+  water.update(time, 0, 3, -7)
+  assert.ok(water.mesh.material.positionNode && water.mesh.material.colorNode && water.mesh.material.maskNode)
+  assert.equal(water.mesh.material.waveStrength.value, strength.value)
+  assert.equal(water.mesh.material.time.value, time)
+  assert.equal(water.mesh.material.cloudiness.value, 0)
+  strength.value = 1.5
+  water.update(time + 1, 0.4, 3, -7)
+  assert.equal(water.mesh.material.waveStrength.value, strength.value)
+  assert.equal(water.mesh.material.cloudiness.value, 0.4)
+  strength.value = 2.6
+  water.update(time, 0, 3, -7)
   const wake = scene.getObjectByName('ship-wakes')
-  assert.ok(wake instanceof THREE.Mesh && wake.material instanceof THREE.ShaderMaterial)
-  assert.equal(wake.material.uniforms.waveStrength, strength)
+  assert.ok(wake instanceof THREE.Mesh && wake.material instanceof ShipWakeNodeMaterial)
+  assert.ok(wake.material.positionNode && wake.material.opacityNode && wake.material.colorNode)
+  assert.equal(wake.material.time.value, 0)
+  assert.equal(wake.material.waveStrength.value, strength.value)
   chests.update(new Map([['chest', { x: 3, z: -7, hits: 0 }]]), new THREE.PerspectiveCamera(), 0, time)
   const chest = scene.children.find((child) => child.getObjectByName('chest-ripples'))
   assert.ok(chest)
   assert.equal(chest.position.y, wave.height)
   const ripples = chest.getObjectByName('chest-ripples')
-  assert.ok(ripples instanceof THREE.Mesh && ripples.material instanceof THREE.ShaderMaterial)
-  assert.equal(ripples.material.uniforms.waveStrength, strength)
+  assert.ok(ripples instanceof THREE.Mesh && ripples.material instanceof ChestRippleNodeMaterial)
+  assert.ok(ripples.material.positionNode && ripples.material.opacityNode && ripples.material.colorNode)
+  assert.equal(ripples.material.time.value, time)
+  assert.equal(ripples.material.waveStrength.value, strength.value)
   gold.update(new Map([['coin', { x: 3, z: -7 }]]), time)
   projectiles.update(new Map([['ball', { x: 3, z: -7, angle: 0, ownerId: 'a', weaponId: 'cannon' }]]), 0, time)
   assert.equal(scene.children.at(-2)!.position.y, wave.height + 0.12)
@@ -133,20 +153,27 @@ test('waterfall follows the map edge, shares wave strength and disposes resource
   const mist = scene.getObjectByName('waterfall-mist')
   const spray = scene.getObjectByName('waterfall-spray')
   assert.ok(group && south && east && north && west && clouds)
-  assert.ok(clouds instanceof THREE.Mesh && clouds.material instanceof THREE.ShaderMaterial)
-  assert.ok(falls instanceof THREE.Mesh && falls.material instanceof THREE.ShaderMaterial)
-  assert.ok(veil instanceof THREE.Mesh && veil.material instanceof THREE.ShaderMaterial)
-  assert.ok(mist instanceof THREE.Mesh && mist.material instanceof THREE.ShaderMaterial)
-  assert.ok(spray instanceof THREE.Points && spray.material instanceof THREE.ShaderMaterial)
+  assert.ok(clouds instanceof THREE.Mesh && clouds.material instanceof WaterfallCloudNodeMaterial)
+  assert.ok(falls instanceof THREE.Mesh && falls.material instanceof WaterfallSurfaceNodeMaterial)
+  assert.ok(veil instanceof THREE.Mesh && veil.material instanceof WaterfallVeilNodeMaterial)
+  assert.ok(mist instanceof THREE.Mesh && mist.material instanceof WaterfallMistNodeMaterial)
+  assert.ok(spray instanceof THREE.Mesh && spray.material instanceof WaterfallSprayNodeMaterial)
+  assert.ok(spray.geometry instanceof THREE.InstancedBufferGeometry)
+  assert.equal(spray.geometry.instanceCount, 384)
+  assert.ok(falls.material.positionNode && falls.material.colorNode && falls.material.opacityNode)
+  assert.ok(veil.material.positionNode && veil.material.colorNode && veil.material.opacityNode)
+  assert.ok(mist.material.positionNode === null && mist.material.colorNode && mist.material.opacityNode)
+  assert.ok(spray.material.positionNode && spray.material.colorNode && spray.material.opacityNode)
+  assert.ok(clouds.material.colorNode && clouds.material.maskNode)
   for (const side of [south, east, north, west]) {
     const sideWater = side.getObjectByName('waterfall')
     assert.ok(sideWater instanceof THREE.Mesh)
     assert.equal(sideWater.geometry, falls.geometry)
     assert.equal(sideWater.material, falls.material)
   }
-  assert.equal(falls.material.uniforms.waveStrength, strength)
-  assert.ok(falls.material.uniforms.sunDirection.value.equals(sunlight.clone().normalize()))
-  assert.equal(spray.material.uniforms.waveStrength, strength)
+  assert.equal(falls.material.shared.waveStrength.value, strength.value)
+  assert.ok(falls.material.shared.sunDirection.value.equals(sunlight.clone().normalize()))
+  assert.equal(spray.material.shared.waveStrength.value, strength.value)
   waterfall.update(25, 0, 240, 1)
   assert.equal(group.visible, false)
   waterfall.update(25, 118, 240, 3)
@@ -154,7 +181,7 @@ test('waterfall follows the map edge, shares wave strength and disposes resource
   assert.equal(south.visible, true)
   assert.equal(south.position.x, 25)
   assert.equal(south.position.z, 120 + CLIFF_OFFSET)
-  assert.equal(falls.material.uniforms.edgeZ.value, south.position.z)
+  assert.equal(falls.material.shared.edgeZ.value, south.position.z)
   assert.deepEqual([clouds.position.x, clouds.position.z], [25, 118])
   for (const [side, x, z, expectedX, expectedZ] of [
     [south, 0, 118, 0, 1], [east, 118, 0, 1, 0],
@@ -178,19 +205,20 @@ test('waterfall follows the map edge, shares wave strength and disposes resource
   assert.deepEqual([south.visible, east.visible, north.visible, west.visible], [true, false, false, false])
   assert.equal(south.position.z, 5000 + CLIFF_OFFSET)
   waterfall.update(118, 118, 240, 3)
-  assert.equal(falls.material.uniforms.time.value, 3)
+  water.update(3, 0, 118, 118)
+  assert.equal(falls.material.shared.time.value, 3)
   waterfall.setCloudiness(1)
   const horizon = new THREE.Color(0x334455)
   waterfall.setHorizonColor(horizon)
-  assert.ok(clouds.material.uniforms.horizonColor.value.equals(horizon))
-  assert.ok(falls.material.uniforms.horizonColor.value.equals(horizon))
-  assert.equal(falls.material.uniforms.cloudiness.value, 1)
-  assert.equal(mist.material.uniforms.cloudiness.value, 1)
-  assert.equal(veil.material.uniforms.cloudiness.value, 1)
-  assert.equal(spray.material.uniforms.cloudiness.value, 1)
-  assert.equal(mist.material.uniforms.time.value, 3)
-  assert.equal(veil.material.uniforms.time.value, 3)
-  assert.equal(spray.material.uniforms.time.value, 3)
+  assert.ok(clouds.material.shared.horizonColor.value.equals(horizon))
+  assert.ok(falls.material.shared.horizonColor.value.equals(horizon))
+  assert.equal(falls.material.shared.cloudiness.value, 1)
+  assert.equal(mist.material.shared.cloudiness.value, 1)
+  assert.equal(veil.material.shared.cloudiness.value, 1)
+  assert.equal(spray.material.shared.cloudiness.value, 1)
+  assert.equal(mist.material.shared.time.value, 3)
+  assert.equal(veil.material.shared.time.value, 3)
+  assert.equal(spray.material.shared.time.value, 3)
   const positions = falls.geometry.getAttribute('position')
   const columns = 201
   const seaPositions = water.mesh.geometry.getAttribute('position')
@@ -203,7 +231,10 @@ test('waterfall follows the map edge, shares wave strength and disposes resource
   assert.ok(positions.getY(columns * 21) < positions.getY(columns * 20))
   assert.ok(Math.abs(positions.getZ(columns * 21) - positions.getZ(columns * 20)) < 1e-6)
   water.setEdge(south.position.z - WATERFALL_CURVE_RADIUS)
-  assert.equal(water.mesh.material.uniforms.edgeZ.value, south.position.z + positions.getZ(0))
+  assert.equal(water.mesh.material.edgeZ.value, south.position.z + positions.getZ(0))
+  const waterHorizon = new THREE.Color(0x334455)
+  water.setHorizonColor(waterHorizon)
+  assert.ok(water.mesh.material.horizonColor.value.equals(waterHorizon))
   const disposed: string[] = []
   for (const [name, object] of [['waterfall', falls], ['veil', veil], ['mist', mist], ['spray', spray]] as const) {
     object.geometry.addEventListener('dispose', () => { disposed.push(`${name} geometry`) })

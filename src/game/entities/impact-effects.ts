@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { ClippingGroup } from 'three/webgpu'
 import { sampleWaves, type WaveStrength } from '../world/waves.ts'
 
 interface Burst {
@@ -79,12 +80,13 @@ export function createImpactEffects(scene: THREE.Scene, waveStrength: WaveStreng
     const halves: SinkingShip['halves'] = []
     for (const sign of [-1, 1]) {
       const pivot = sign * 0.7
-      const half = new THREE.Group()
+      const plane = new THREE.Plane()
+      const half = new ClippingGroup()
+      half.clippingPlanes = [plane]
       half.name = sign < 0 ? 'bow-half' : 'stern-half'
       half.position.z = pivot
       const clone = visual.clone(true)
       clone.position.z -= pivot
-      const plane = new THREE.Plane()
       const localPlane = new THREE.Plane(new THREE.Vector3(0, 0, sign), sign * pivot)
       const clones = new Map<THREE.Material, THREE.Material>()
       function clipped(material: THREE.Material): THREE.Material {

@@ -1,8 +1,38 @@
 import * as THREE from 'three'
-import { waveShader, type WaveStrength } from './waves.ts'
+import { MeshBasicNodeMaterial, type Node } from 'three/webgpu'
+import { attribute, float, mix, positionGeometry, smoothstep, uniform, varying, vec2, vec3 } from 'three/tsl'
+import { waveHeightNode, type WaveStrength } from './waves.ts'
 
 const maxFoam = 2048
 const minSpeed = 0.3
+
+export class ShipWakeNodeMaterial extends MeshBasicNodeMaterial {
+  readonly time = uniform(0)
+  readonly waveStrength = uniform(1)
+
+  constructor() {
+    super({ transparent: true, depthWrite: false, side: THREE.DoubleSide })
+    const foamData = attribute('foamData', 'vec4')
+    const foamStyle = attribute('foamStyle', 'vec2')
+    const foamUv = varying(positionGeometry.xy)
+    const foamOpacity: Node<'float'> = varying(foamStyle.y)
+    const cosine = foamStyle.x.cos()
+    const sine = foamStyle.x.sin()
+    const local = positionGeometry.xy.mul(foamData.zw)
+    const worldXZ = foamData.xy.add(vec2(
+      local.x.mul(cosine).add(local.y.mul(sine)),
+      local.x.mul(sine).negate().add(local.y.mul(cosine)),
+    ))
+    const height = waveHeightNode(worldXZ, this.time, this.waveStrength).add(0.06)
+    this.positionNode = vec3(worldXZ.x, height, worldXZ.y)
+
+    const edge = float(1).sub(smoothstep(0.35, 1, foamUv.length()))
+    const cell = foamUv.mul(15).floor()
+    const grain = mix(float(0.55), float(1), cell.dot(vec2(127.1, 311.7)).sin().mul(43758.5453).fract())
+    this.colorNode = vec3(0.86, 0.96, 0.95)
+    this.opacityNode = edge.mul(grain).mul(foamOpacity)
+  }
+}
 
 interface Foam {
   x: number
@@ -34,47 +64,8 @@ export function createShipWakes(scene: THREE.Scene, waveStrength: WaveStrength =
   geometry.setAttribute('foamData', data)
   geometry.setAttribute('foamStyle', style)
   geometry.instanceCount = 0
-  const material = new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    uniforms: { time: { value: 0 }, waveStrength },
-    vertexShader: `
-      attribute vec4 foamData;
-      attribute vec2 foamStyle;
-      varying vec2 foamUv;
-      varying float foamOpacity;
-      uniform float time;
-      ${waveShader}
-
-      void main() {
-        foamUv = position.xy;
-        foamOpacity = foamStyle.y;
-        float c = cos(foamStyle.x);
-        float s = sin(foamStyle.x);
-        vec2 local = position.xy * foamData.zw;
-        vec2 p = foamData.xy + vec2(local.x * c + local.y * s, -local.x * s + local.y * c);
-        vec3 world = vec3(p.x, waveHeight(p, time) + 0.06, p.y);
-        gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
-      }
-    `,
-    fragmentShader: `
-      varying vec2 foamUv;
-      varying float foamOpacity;
-
-      float hash(vec2 p) {
-        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-      }
-
-      void main() {
-        float edge = 1.0 - smoothstep(0.35, 1.0, length(foamUv));
-        float grain = mix(0.55, 1.0, hash(floor(foamUv * 15.0)));
-        gl_FragColor = vec4(0.86, 0.96, 0.95, edge * grain * foamOpacity);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }
-    `,
-  })
+  const material = new ShipWakeNodeMaterial()
+  material.waveStrength.value = waveStrength.value
   const mesh = new THREE.Mesh(geometry, material)
   mesh.name = 'ship-wakes'
   mesh.frustumCulled = false
@@ -159,7 +150,8 @@ export function createShipWakes(scene: THREE.Scene, waveStrength: WaveStrength =
     geometry.instanceCount = count
     data.needsUpdate = true
     style.needsUpdate = true
-    material.uniforms.time.value = time
+    material.time.value = time
+    material.waveStrength.value = waveStrength.value
   }
 
   function dispose(): void {

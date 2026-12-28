@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { createRainNodeMaterial } from './rain-node-material.ts'
 import type { WeatherSampler } from './conditions.ts'
 import type { WeatherEffect, WeatherFrame } from './types.ts'
 
@@ -14,7 +15,9 @@ function random(x: number, z: number, seed: number): number {
   return value - Math.floor(value)
 }
 
-export function createRain(scene: THREE.Scene, sampleWeather: WeatherSampler): WeatherEffect {
+export function createRain(
+  scene: THREE.Scene, sampleWeather: WeatherSampler, rainMaterial?: THREE.Material,
+): WeatherEffect {
   const geometry = new THREE.BufferGeometry()
   const positions = new Float32Array(dropCount * 6)
   const opacity = new Float32Array(dropCount * 2)
@@ -22,26 +25,7 @@ export function createRain(scene: THREE.Scene, sampleWeather: WeatherSampler): W
   const opacityAttribute = new THREE.BufferAttribute(opacity, 1).setUsage(THREE.DynamicDrawUsage)
   geometry.setAttribute('position', positionAttribute)
   geometry.setAttribute('rainOpacity', opacityAttribute)
-  const material = new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    vertexShader: `
-      attribute float rainOpacity;
-      varying float opacity;
-      void main() {
-        opacity = rainOpacity;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: `
-      varying float opacity;
-      void main() {
-        gl_FragColor = vec4(0.75, 0.85, 0.95, opacity);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }
-    `,
-  })
+  const material = rainMaterial ?? createRainNodeMaterial()
   const mesh = new THREE.LineSegments(geometry, material)
   mesh.frustumCulled = false
   scene.add(mesh)

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as THREE from 'three'
-import { createShipWakes } from '../src/game/world/ship-wakes.ts'
+import { createShipWakes, ShipWakeNodeMaterial } from '../src/game/world/ship-wakes.ts'
 
 function setup() {
   const scene = new THREE.Scene()
@@ -9,6 +9,7 @@ function setup() {
   const mesh = scene.getObjectByName('ship-wakes')
   assert.ok(mesh instanceof THREE.Mesh)
   assert.ok(mesh.geometry instanceof THREE.InstancedBufferGeometry)
+  assert.ok(mesh.material instanceof ShipWakeNodeMaterial)
   return { scene, wakes, geometry: mesh.geometry, material: mesh.material }
 }
 
@@ -89,6 +90,8 @@ test('teleports and returning ships do not draw long streaks, and resources are 
   let materialDisposed = false
   geometry.addEventListener('dispose', () => { geometryDisposed = true })
   assert.ok(material instanceof THREE.Material)
+  assert.ok(material instanceof ShipWakeNodeMaterial)
+  assert.ok(material.positionNode && material.opacityNode && material.colorNode)
   material.addEventListener('dispose', () => { materialDisposed = true })
   wakes.dispose()
   assert.equal(scene.getObjectByName('ship-wakes'), undefined)

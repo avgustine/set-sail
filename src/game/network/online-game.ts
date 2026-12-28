@@ -11,8 +11,8 @@ import { createBoundaryBuoys } from '../world/boundary-buoys'
 import { createWorld } from '../world/world'
 import { createShipWakes } from '../world/ship-wakes'
 import {
-  SHIP_DESTROYED_CODE, type OceanImpact, type OceanLightningStrike, type OceanRoom, type OceanShipDestroyed,
-  type OceanShipTeleport,
+  SHIP_DESTROYED_CODE, type OceanImpact, type OceanLeaderboardEntry, type OceanLightningStrike, type OceanRoom,
+  type OceanShipDestroyed, type OceanShipTeleport,
 } from './ocean'
 import { createOnlineChests } from './online-chests'
 import { createOnlineGold } from './online-gold'
@@ -85,6 +85,7 @@ export async function startOnlineGame(
   }, world.waveStrength)
   const leaderboardScore = { gold: 0 }
   const leaderboard = createLeaderboard(game, nickname, leaderboardScore, room.sessionId)
+  let leaderboardPlayers: OceanLeaderboardEntry[] = []
   let ended = false
   let frameId = 0
   let clearFireFeedbackAt = 0
@@ -182,6 +183,9 @@ export async function startOnlineGame(
   room.onMessage('game_over', (message: { reason: string }) => {
     if (message.reason === 'ship_destroyed' && destroyedAt === undefined) finish(en.onlineShipDestroyed)
   })
+  room.onMessage('leaderboard_update', (entries: OceanLeaderboardEntry[]) => {
+    leaderboardPlayers = entries
+  })
   room.onLeave((code) => {
     if (destroyedAt !== undefined && code === SHIP_DESTROYED_CODE) return
     finish(code === SHIP_DESTROYED_CODE ? en.onlineShipDestroyed : en.onlineDisconnected)
@@ -261,9 +265,7 @@ export async function startOnlineGame(
       player.updateWind(currentWind.windDirection, currentWind.windSpeedMS, state.angle, delta)
       if (time >= nextLeaderboardUpdate) {
         leaderboardScore.gold = own.gold
-        const others = [...players]
-          .filter(([id]) => id !== room.sessionId)
-          .map(([id, other]) => ({ id, name: other.name, gold: other.gold }))
+        const others = leaderboardPlayers.filter(({ id }) => id !== room.sessionId)
         leaderboard.update(others)
         nextLeaderboardUpdate = time + 0.25
       }

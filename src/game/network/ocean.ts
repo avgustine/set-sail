@@ -67,6 +67,12 @@ export interface OceanChest {
   hits: number
 }
 
+export interface OceanLeaderboardEntry {
+  id: string
+  name: string
+  gold: number
+}
+
 export type OceanHurricane = HurricaneState
 
 export interface OceanWeather {

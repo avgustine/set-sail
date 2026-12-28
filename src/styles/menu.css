@@ -44,9 +44,3 @@ button:disabled {
 .error {
   color: #ffb8a8;
 }
-
-.mode-description {
-  text-align: left;
-  font-size: 0.85rem;
-  color: #c4dbe6;
-}

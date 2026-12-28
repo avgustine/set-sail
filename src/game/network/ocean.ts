@@ -39,12 +39,6 @@ export type OceanImpact = {
   ship: Pick<OceanPlayer, 'x' | 'z' | 'angle' | 'scale' | 'stage'>
 }
 
-export interface OceanShipDestroyed {
-  targetId: string
-  destruction: 'sinking' | 'explosion'
-  ship: Pick<OceanPlayer, 'x' | 'z' | 'angle' | 'scale' | 'stage'>
-}
-
 export interface OceanLightningStrike {
   x: number
   z: number

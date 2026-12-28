@@ -1,23 +1,49 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import * as THREE from 'three'
-import { createOnlineIcebergs } from '../src/game/network/online-icebergs.ts'
+import { drawOnlineIcebergs } from '../src/game/network/online-icebergs-2d.ts'
 
-test('online icebergs follow server state and are removed when they leave interest', () => {
-  const scene = new THREE.Scene()
-  const icebergs = createOnlineIcebergs(scene, { value: 0 })
-  const serverIcebergs = new Map([['ice', { x: 12, z: -8, radius: 3, ttlSeconds: 20 }]])
+type IcebergContext = Parameters<typeof drawOnlineIcebergs>[0]
 
-  icebergs.update(serverIcebergs, 1)
-  assert.equal(scene.children.length, 1)
-  const visual = scene.children[0]
-  assert.ok(visual instanceof THREE.Group)
-  assert.equal(visual.position.x, 12)
-  assert.equal(visual.position.z, -8)
-  assert.equal(visual.children.length, 3)
+class RecordingContext implements IcebergContext {
+  fillStyle: CanvasRenderingContext2D['fillStyle'] = ''
+  strokeStyle: CanvasRenderingContext2D['strokeStyle'] = ''
+  lineWidth = 1
+  translations: [number, number][] = []
+  ellipses: number[][] = []
 
-  serverIcebergs.clear()
-  icebergs.update(serverIcebergs, 2)
-  assert.equal(scene.children.length, 0)
-  icebergs.dispose()
+  save(): void {}
+  restore(): void {}
+  translate(x: number, y: number): void { this.translations.push([x, y]) }
+  rotate(_angle: number): void {}
+  beginPath(): void {}
+  moveTo(_x: number, _y: number): void {}
+  lineTo(_x: number, _y: number): void {}
+  closePath(): void {}
+  ellipse(x: number, y: number, radiusX: number, radiusY: number): void {
+    this.ellipses.push([x, y, radiusX, radiusY])
+  }
+  fill(): void {}
+  stroke(): void {}
+}
+
+test('2D icebergs follow server position and radius', () => {
+  const context = new RecordingContext()
+  const icebergs = new Map([['ice', { x: 12, z: -8, radius: 3, ttlSeconds: 20 }]])
+
+  drawOnlineIcebergs(context, icebergs, { x: 0, z: 0 }, 10, 800, 600, 0)
+
+  assert.deepEqual(context.translations[0], [520, 227.2])
+  assert.equal(context.ellipses.length, 2)
+  assert.equal(context.ellipses[0]?.[2], 33.6)
+})
+
+test('2D icebergs outside the view and removed from server state are not drawn', () => {
+  const context = new RecordingContext()
+  const icebergs = new Map([['ice', { x: 1000, z: 1000, radius: 3, ttlSeconds: 20 }]])
+
+  drawOnlineIcebergs(context, icebergs, { x: 0, z: 0 }, 10, 800, 600, 0)
+  drawOnlineIcebergs(context, new Map(), { x: 0, z: 0 }, 10, 800, 600, 0)
+
+  assert.equal(context.translations.length, 0)
+  assert.equal(context.ellipses.length, 0)
 })

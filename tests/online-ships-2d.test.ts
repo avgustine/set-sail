@@ -1,0 +1,160 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { createOnlineShotTracker, drawOnlineShip2D, getSailTrim } from '../src/game/network/online-ships-2d.ts'
+import type { OceanPlayer } from '../src/game/network/ocean.ts'
+
+type ShipContext = Parameters<typeof drawOnlineShip2D>[0]
+
+class RecordingContext implements ShipContext {
+  fillStyle: CanvasRenderingContext2D['fillStyle'] = ''
+  strokeStyle: CanvasRenderingContext2D['strokeStyle'] = ''
+  lineWidth = 1
+  globalAlpha = 1
+  textAlign: CanvasRenderingContext2D['textAlign'] = 'start'
+  font = ''
+  ellipses = 0
+  arcs = 0
+  readonly linePoints: Array<[number, number]> = []
+
+  private readonly alphaStack: number[] = []
+
+  save(): void { this.alphaStack.push(this.globalAlpha) }
+  restore(): void { this.globalAlpha = this.alphaStack.pop() ?? 1 }
+  translate(_x: number, _y: number): void {}
+  rotate(_angle: number): void {}
+  scale(_x: number, _y: number): void {}
+  beginPath(): void {}
+  moveTo(x: number, y: number): void { this.linePoints.push([x, y]) }
+  lineTo(x: number, y: number): void { this.linePoints.push([x, y]) }
+  quadraticCurveTo(cpx: number, cpy: number, x: number, y: number): void {
+    this.linePoints.push([cpx, cpy], [x, y])
+  }
+  closePath(): void {}
+  ellipse(
+    _x: number,
+    _y: number,
+    _radiusX: number,
+    _radiusY: number,
+    _rotation: number,
+    _startAngle: number,
+    _endAngle: number,
+    _counterclockwise?: boolean,
+  ): void {
+    this.ellipses++
+  }
+  arc(
+    _x: number,
+    _y: number,
+    _radius: number,
+    _startAngle: number,
+    _endAngle: number,
+    _counterclockwise?: boolean,
+  ): void {
+    this.arcs++
+  }
+  fill(): void {}
+  stroke(): void {}
+  fillRect(_x: number, _y: number, _width: number, _height: number): void {}
+  strokeRect(_x: number, _y: number, _width: number, _height: number): void {}
+  fillText(_text: string, _x: number, _y: number, _maxWidth?: number): void {}
+  setLineDash(_segments: number[]): void {}
+}
+
+function createShip(stage: number, frozen = false): OceanPlayer {
+  return {
+    name: 'Sailor',
+    x: 0,
+    z: 0,
+    angle: 0,
+    gold: stage * 25,
+    health: 100,
+    burning: false,
+    frozen,
+    maxHealth: 100,
+    stage,
+    scale: [1, 1.3, 1.6][stage] ?? 1,
+    weaponId: 'cannon',
+  }
+}
+
+test('2D ship stages render the configured number of masts and cannons', () => {
+  for (const [stage, expectedDetails] of [[0, 3], [1, 5], [2, 7]] as const) {
+    const context = new RecordingContext()
+    drawOnlineShip2D(context, 'player', createShip(stage), { x: 0, z: 0, angle: 0 },
+      { x: 0, z: 0, angle: 0 }, 10, 800, 600, true, undefined, 0)
+    assert.equal(context.ellipses, expectedDetails)
+  }
+})
+
+test('new server projectiles trigger one shot animation per owner without replaying initial shots', () => {
+  const shots = createOnlineShotTracker()
+  const first = new Map([['old', { ownerId: 'player', weaponId: 'cannon', x: 0, z: 0, angle: 0 }]])
+  shots.update(first, 0)
+  assert.equal(shots.shotAt('player'), undefined)
+
+  const salvo = new Map([
+    ...first,
+    ['new-1', { ownerId: 'player', weaponId: 'cannon', x: 0, z: 0, angle: 0 }],
+    ['new-2', { ownerId: 'player', weaponId: 'cannon', x: 0, z: 0, angle: 0 }],
+  ])
+  shots.update(salvo, 100)
+  assert.equal(shots.shotAt('player'), 100)
+  shots.update(salvo, 400)
+  assert.equal(shots.shotAt('player'), 100)
+  shots.update(first, 800)
+  assert.equal(shots.shotAt('player'), undefined)
+})
+
+test('2D cannons flash and smoke after firing', () => {
+  const context = new RecordingContext()
+  const ship = createShip(0)
+  const render = { x: 0, z: 0, angle: 0 }
+  const camera = { x: 0, z: 0, angle: 0 }
+  drawOnlineShip2D(context, 'player', ship, render, camera, 10, 800, 600, true, 100, 120)
+  assert.equal(context.ellipses, 4)
+
+  context.ellipses = 0
+  drawOnlineShip2D(context, 'player', ship, render, camera, 10, 800, 600, true, 100, 500)
+  assert.equal(context.ellipses, 6)
+})
+
+test('frozen 2D ships add an animated ice ring around the staged model', () => {
+  const context = new RecordingContext()
+  drawOnlineShip2D(context, 'player', createShip(0, true), { x: 0, z: 0, angle: 0 },
+    { x: 0, z: 0, angle: 0 }, 10, 800, 600, true, undefined, 400)
+  assert.equal(context.ellipses, 4)
+})
+
+test('burning 2D ships draw animated fire and smoke only while burning', () => {
+  const normalContext = new RecordingContext()
+  const burningContext = new RecordingContext()
+  const render = { x: 0, z: 0, angle: 0 }
+  const camera = { x: 0, z: 0, angle: 0 }
+  drawOnlineShip2D(normalContext, 'player', createShip(0), render, camera, 10, 800, 600, true, undefined, 0)
+  drawOnlineShip2D(
+    burningContext, 'player', { ...createShip(0), burning: true }, render, camera, 10, 800, 600,
+    true, undefined, 0,
+  )
+  assert.ok(burningContext.ellipses > normalContext.ellipses)
+})
+
+test('sails trim to wind direction and billow more in stronger crosswinds', () => {
+  const calmWind = { direction: 'calm', speedMS: 0 }
+  const crosswindWind = { direction: 'e', speedMS: 12 }
+  const calm = getSailTrim(0, calmWind)
+  const crosswind = getSailTrim(0, crosswindWind)
+  const opposite = getSailTrim(0, { direction: 'w', speedMS: 12 })
+  assert.ok(crosswind.spread > calm.spread)
+  assert.notEqual(crosswind.side, opposite.side)
+
+  const calmContext = new RecordingContext()
+  const windyContext = new RecordingContext()
+  const ship = createShip(0)
+  const render = { x: 0, z: 0, angle: 0 }
+  const camera = { x: 0, z: 0, angle: 0 }
+  drawOnlineShip2D(calmContext, 'player', ship, render, camera, 10, 800, 600, true, undefined, 0, calmWind)
+  drawOnlineShip2D(
+    windyContext, 'player', ship, render, camera, 10, 800, 600, true, undefined, 0, crosswindWind,
+  )
+  assert.notDeepEqual(windyContext.linePoints, calmContext.linePoints)
+})

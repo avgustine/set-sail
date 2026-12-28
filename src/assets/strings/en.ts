@@ -3,7 +3,6 @@ export const en = {
   nicknameLabel: 'Nickname',
   nicknamePlaceholder: 'Enter your nickname',
   onlineNicknameError: 'Online nicknames must be at most 24 characters.',
-  onlineDescription: 'Online supports sailing, gold collection, chests, ship growth and combat with players and bots.',
   connecting: 'Connecting…',
   onlineConnectError: 'Could not connect to the game server. Check that it is running and try again.',
   onlineStartError: 'Could not start the online game. Please try again.',
@@ -19,7 +18,7 @@ export const en = {
   onlineMouseHelp: 'Mouse: steer · W/S: sail · Click: fire',
   onlineKeyboardOption: 'Keyboard: WASD + Space',
   onlineMouseOption: 'Mouse + keyboard: W/S + click',
-  onlineCanvasLabel: 'Ocean with online ships, gold, chests and cannonballs',
+  online2dCanvasLabel: 'Top-down ocean with online ships, gold and cannonballs',
   returnToMenu: 'Return to menu',
   controlsLabel: 'Controls',
   play: 'Play',
@@ -49,5 +48,4 @@ export const en = {
   debugIcebergNoSpace: 'Could not find a safe place for an iceberg.',
   debugGoldLimit: 'Cannot add more gold.',
   debugFailed: 'The server rejected the debug request. Check the console.',
-  graphicsError: 'Could not start 3D graphics. Check your browser’s WebGL support and try again.',
 } as const

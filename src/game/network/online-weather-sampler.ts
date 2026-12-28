@@ -1,11 +1,10 @@
-import type { HurricaneState, WeatherConditions, WeatherSampler } from '../weather/conditions.ts'
 import { hurricaneFieldAt, smoothstep } from '../weather/hurricane-field.ts'
-import { getWeatherProfile, mixWeatherAppearance } from '../weather/profiles.ts'
+import type { HurricaneState } from '../weather/conditions.ts'
 import type { OceanWeather } from './ocean'
 
 const validWindDirections = new Set(['calm', 'n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'])
+const supportedWeather = new Set(['sunny', 'overcast', 'rain', 'thunderstorm'])
 
-// Keep this calculation aligned with the server's weather snapshot algorithm.
 function zoneRandom(seed: number, x: number, z: number): number {
   let value = (seed ^ Math.imul(x, 0x9e3779b1) ^ Math.imul(z, 0x85ebca77)) >>> 0
   value = Math.imul(value ^ (value >>> 16), 0x7feb352d)
@@ -22,7 +21,7 @@ function selectWeather(weights: readonly [string, number][], total: number, valu
   throw new Error('Unable to select weather from server weights')
 }
 
-export function createOnlineWeather() {
+export function createOnlineWeatherSampler() {
   let currentHurricanes = new Map<string, Readonly<HurricaneState>>()
   let sampleDistribution: (x: number, z: number) => Map<string, number> = () => {
     throw new Error('Server weather has not been received')
@@ -38,6 +37,7 @@ export function createOnlineWeather() {
         !weather.hurricanes || typeof weather.hurricanes[Symbol.iterator] !== 'function') {
       throw new Error('Invalid weather snapshot from server')
     }
+
     const hurricanes = new Map<string, HurricaneState>()
     for (const [id, hurricane] of weather.hurricanes) {
       if (typeof id !== 'string' || !hurricane ||
@@ -55,22 +55,23 @@ export function createOnlineWeather() {
         category: hurricane.category,
       })
     }
+
     const weights = [...weather.weights]
     for (const [name, weight] of weights) {
       if (!Number.isFinite(weight) || weight < 0 || weight > 1) {
         throw new Error(`Invalid weather weight: ${name}`)
       }
-      if (weight > 0 && !getWeatherProfile(name)) {
+      if (weight > 0 && !supportedWeather.has(name)) {
         throw new Error(`Unsupported server weather: ${name}`)
       }
     }
     const activeWeights = weights.filter(([, weight]) => weight > 0).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
     const total = activeWeights.reduce((sum, [, weight]) => sum + weight, 0)
     if (total <= 0) throw new Error('Server weather must contain a positive weight')
+
     const { zoneSize, previousSeed, seed } = weather
     const transition = smoothstep(weather.progress)
-
-    sampleDistribution = (x, z) => {
+    const nextSampleDistribution = (x: number, z: number) => {
       const gridX = x / zoneSize
       const gridZ = z / zoneSize
       const left = Math.floor(gridX)
@@ -107,57 +108,16 @@ export function createOnlineWeather() {
       }
       return result
     }
+
+    sampleDistribution = nextSampleDistribution
     currentHurricanes = hurricanes
   }
 
-  function severityAt(x: number, z: number): number {
-    return currentHurricanes.size === 0 ? 0 : hurricaneFieldAt(currentHurricanes.values(), x, z).severity
-  }
-
-  const sample: WeatherSampler = (x, z): WeatherConditions => {
-    const distribution = sampleDistribution(x, z)
-    let cloudiness = 0
-    let cloudDensity = 0
-    let darkness = 0
-    let raininess = 0
-    let rainDensity = 0
-    let waveStrength = 0
-    let cloudRed = 0
-    let cloudGreen = 0
-    let cloudBlue = 0
-    for (const [name, weight] of distribution) {
-      const profile = getWeatherProfile(name)
-      if (!profile) throw new Error(`Unsupported server weather: ${name}`)
-      cloudiness += profile.cloudiness * weight
-      cloudDensity += profile.cloudDensity * weight
-      darkness += profile.darkness * weight
-      raininess += profile.raininess * weight
-      rainDensity += profile.rainDensity * weight
-      waveStrength += profile.waveStrength * weight
-      cloudRed += profile.cloudColor.r * weight
-      cloudGreen += profile.cloudColor.g * weight
-      cloudBlue += profile.cloudColor.b * weight
-    }
-    const severity = severityAt(x, z)
-    return {
-      cloudiness, cloudDensity, darkness: darkness + severity * 0.15, raininess,
-      rainDensity: rainDensity + severity * 1.5, waveStrength: waveStrength + severity * 0.9,
-      cloudRed, cloudGreen, cloudBlue,
-    }
-  }
-
   return {
-    update, sample, hurricanes: () => currentHurricanes,
+    update,
     distributionAt: (x: number, z: number) => sampleDistribution(x, z),
-    appearanceAt: (x: number, z: number) => {
-      const appearance = mixWeatherAppearance(sampleDistribution(x, z))
-      const severity = severityAt(x, z)
-      if (severity > 0) {
-        appearance.sky.multiplyScalar(1 - severity * 0.15)
-        appearance.ambientIntensity *= 1 - severity * 0.25
-        appearance.sunlightIntensity *= 1 - severity * 0.4
-      }
-      return appearance
-    },
+    hurricanes: () => currentHurricanes,
+    severityAt: (x: number, z: number) =>
+      currentHurricanes.size === 0 ? 0 : hurricaneFieldAt(currentHurricanes.values(), x, z).severity,
   }
 }

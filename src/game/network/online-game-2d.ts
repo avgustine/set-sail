@@ -1,0 +1,464 @@
+import { en } from '../../assets/strings/en'
+import type { ControlMode } from '../controls'
+import { createDebugMenu } from '../ui/debug-menu'
+import { createLeaderboard } from '../ui/leaderboard'
+import { drawOnlineIcebergs } from './online-icebergs-2d'
+import {
+  drawProjectileHitEffects, drawShipDestructionEffects, getShipDestructionDuration,
+  sinkingDuration, type ProjectileHitEffect, type ShipDestructionEffect,
+} from './online-hit-effects-2d'
+import { createOnlineShotTracker, drawOnlineShip2D, type RenderShip, type ShipWind } from './online-ships-2d'
+import { createOnlineShipTrails2D } from './online-ship-trails-2d'
+import { createOnlineWeather2D } from './online-weather-2d'
+import {
+  SHIP_DESTROYED_CODE, type OceanChest, type OceanImpact, type OceanLeaderboardEntry, type OceanLightningStrike,
+  type OceanPlayer, type OceanRoom,
+} from './ocean'
+
+interface MovementInput {
+  forward: number
+  turn: number
+  aimAngle?: number
+}
+
+function createWaterPattern(context: CanvasRenderingContext2D): CanvasPattern | null {
+  const tile = document.createElement('canvas')
+  tile.width = 128
+  tile.height = 128
+  const tileContext = tile.getContext('2d')
+  if (!tileContext) return null
+
+  tileContext.fillStyle = '#0a5269'
+  tileContext.fillRect(0, 0, tile.width, tile.height)
+  tileContext.strokeStyle = 'rgba(126, 201, 207, 0.18)'
+  tileContext.lineWidth = 2
+  for (let row = 10; row < tile.height; row += 32) {
+    tileContext.beginPath()
+    tileContext.moveTo(0, row)
+    tileContext.bezierCurveTo(32, row - 8, 48, row + 8, 80, row)
+    tileContext.bezierCurveTo(96, row - 4, 112, row - 4, 128, row)
+    tileContext.stroke()
+  }
+  return context.createPattern(tile, 'repeat')
+}
+
+function interpolateShip(render: RenderShip, ship: OceanPlayer, delta: number): void {
+  const blend = 1 - Math.exp(-14 * delta)
+  render.x += (ship.x - render.x) * blend
+  render.z += (ship.z - render.z) * blend
+  const angleDelta = Math.atan2(Math.sin(ship.angle - render.angle), Math.cos(ship.angle - render.angle))
+  render.angle += angleDelta * blend
+}
+
+function drawChest(
+  context: CanvasRenderingContext2D,
+  chest: OceanChest,
+  camera: RenderShip,
+  pixelsPerUnit: number,
+  width: number,
+  height: number,
+  now: number,
+): void {
+  const x = width / 2 + (chest.x - camera.x) * pixelsPerUnit
+  const y = height / 2 + (chest.z - camera.z) * pixelsPerUnit
+  const margin = pixelsPerUnit * 2
+  if (x < -margin || x > width + margin || y < -margin || y > height + margin) return
+
+  context.save()
+  context.translate(x, y)
+  context.scale(pixelsPerUnit, pixelsPerUnit)
+  context.save()
+  for (let index = 0; index < 2; index++) {
+    const progress = (now / 1500 + index * 0.5) % 1
+    const radius = 1.2 + progress * 0.9
+    context.globalAlpha = (1 - progress) * 0.42
+    context.beginPath()
+    context.ellipse(0, 0.34, radius * 1.25, radius * 0.56, 0, 0, Math.PI * 2)
+    context.strokeStyle = '#b7edf1'
+    context.lineWidth = 0.075
+    context.stroke()
+  }
+  context.restore()
+  context.beginPath()
+  context.ellipse(0, 0.62, 1.15, 0.55, 0, 0, Math.PI * 2)
+  context.fillStyle = 'rgba(0, 0, 0, 0.3)'
+  context.fill()
+
+  context.fillStyle = '#704322'
+  context.fillRect(-1, -0.65, 2, 1.4)
+  context.fillStyle = chest.hits > 0 ? '#94602f' : '#b77a3f'
+  context.fillRect(-0.94, -0.72, 1.88, 0.68)
+  context.fillStyle = '#855027'
+  context.fillRect(-0.94, 0, 1.88, 0.68)
+  context.strokeStyle = '#422b1c'
+  context.lineWidth = 0.12
+  context.strokeRect(-1, -0.72, 2, 1.44)
+
+  context.fillStyle = '#e5b54e'
+  context.fillRect(-0.68, -0.76, 0.18, 1.52)
+  context.fillRect(0.5, -0.76, 0.18, 1.52)
+  context.fillRect(-0.18, -0.12, 0.36, 0.38)
+  context.fillStyle = '#fff0a8'
+  context.fillRect(-0.08, -0.03, 0.16, 0.1)
+
+  for (let index = 0; index < 5; index++) {
+    const pipX = (index - 2) * 0.32 - 0.1
+    context.fillStyle = index < 5 - chest.hits ? '#f5d274' : '#392c24'
+    context.fillRect(pipX, -1.08, 0.2, 0.12)
+  }
+  context.restore()
+}
+
+export async function startOnlineGame2D(
+  container: HTMLElement,
+  nickname: string,
+  mode: ControlMode,
+  room: OceanRoom,
+  onFinish: (error?: string) => void,
+): Promise<boolean> {
+  const game = document.createElement('div')
+  game.className = 'game'
+  const canvas = document.createElement('canvas')
+  canvas.setAttribute('aria-label', en.online2dCanvasLabel)
+  canvas.style.touchAction = 'none'
+  const contextOrNull = canvas.getContext('2d')
+  if (!contextOrNull) throw new Error('Canvas 2D is not available')
+  const context: CanvasRenderingContext2D = contextOrNull
+  const waterPattern = createWaterPattern(context)
+  const hud = document.createElement('div')
+  hud.className = 'hud'
+  const playerName = document.createElement('p')
+  playerName.textContent = nickname
+  const score = document.createElement('p')
+  const health = document.createElement('p')
+  const help = document.createElement('p')
+  help.textContent = mode === 'keyboard' ? en.onlineKeyboardHelp : en.onlineMouseHelp
+  const fireFeedback = document.createElement('p')
+  fireFeedback.setAttribute('role', 'status')
+  const debugMenu = import.meta.env.DEV
+    ? createDebugMenu(game, (action, payload) => room.send(action, payload))
+    : undefined
+  const coordinates = debugMenu?.coordinates ?? document.createElement('p')
+  coordinates.classList.add('coordinates')
+  const exit = document.createElement('button')
+  exit.type = 'button'
+  exit.className = 'online-exit'
+  exit.textContent = en.returnToMenu
+  hud.append(playerName, score, health, help, fireFeedback)
+  game.append(canvas, hud, coordinates, exit)
+  container.append(game)
+
+  const leaderboardScore = { gold: 0 }
+  const leaderboard = createLeaderboard(game, nickname, leaderboardScore, room.sessionId)
+  const shipTrails = createOnlineShipTrails2D()
+  const weather = createOnlineWeather2D()
+  let leaderboardPlayers: OceanLeaderboardEntry[] = []
+  let ended = false
+  let gameOverAt: number | undefined
+  let gameOverError: string | undefined
+  let frameId = 0
+  let clearFireFeedbackAt = 0
+  let nextInput = 0
+  let nextHudUpdate = 0
+  let nextWeatherUpdate = 0
+  let hasPointer = false
+  let pointerX = 0
+  let pointerY = 0
+  let width = 0
+  let height = 0
+  let pixelsPerUnit = 1
+  let worldSize = 0
+  const controller = new AbortController()
+  const options = { signal: controller.signal }
+  const keys = new Set<string>()
+  const renderShips = new Map<string, RenderShip>()
+  const projectileHitEffects: ProjectileHitEffect[] = []
+  const shipDestructionEffects: ShipDestructionEffect[] = []
+  const shotTracker = createOnlineShotTracker()
+  const camera: RenderShip = { x: 0, z: 0, angle: 0 }
+  let currentWind: ShipWind | undefined
+
+  function resize(): void {
+    const bounds = canvas.getBoundingClientRect()
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2)
+    width = bounds.width
+    height = bounds.height
+    canvas.width = Math.round(width * pixelRatio)
+    canvas.height = Math.round(height * pixelRatio)
+    context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
+    pixelsPerUnit = Math.min(width, height) / 90
+  }
+
+  function getMovement(): MovementInput {
+    let aimAngle: number | undefined
+    if (mode === 'mouse' && hasPointer) {
+      const targetX = camera.x + (pointerX - width / 2) / pixelsPerUnit
+      const targetZ = camera.z + (pointerY - height / 2) / pixelsPerUnit
+      const dx = targetX - camera.x
+      const dz = targetZ - camera.z
+      if (Math.hypot(dx, dz) > 0.1) aimAngle = Math.atan2(-dx, -dz)
+    }
+    return {
+      forward: Number(keys.has('KeyW')) - Number(keys.has('KeyS')),
+      turn: mode === 'keyboard' ? Number(keys.has('KeyA')) - Number(keys.has('KeyD')) : 0,
+      aimAngle,
+    }
+  }
+
+  function shoot(): void {
+    if (!ended && gameOverAt === undefined && room.state?.players?.has(room.sessionId)) room.send('fire')
+  }
+
+  function scheduleShipDestroyedFinish(now: number): void {
+    gameOverError = en.onlineShipDestroyed
+    const ownEffect = [...shipDestructionEffects].reverse().find(({ targetId }) => targetId === room.sessionId)
+    if (ownEffect) {
+      gameOverAt = ownEffect.startedAt + getShipDestructionDuration(ownEffect.destruction)
+    } else {
+      gameOverAt ??= now + sinkingDuration
+    }
+  }
+
+  function updatePointer(event: PointerEvent): void {
+    const bounds = canvas.getBoundingClientRect()
+    pointerX = event.clientX - bounds.left
+    pointerY = event.clientY - bounds.top
+    hasPointer = true
+  }
+
+  function finish(error?: string): void {
+    if (ended) return
+    ended = true
+    cancelAnimationFrame(frameId)
+    controller.abort()
+    game.remove()
+    void room.leave().catch((leaveError: unknown) => console.error('Failed to leave room:', leaveError))
+    onFinish(error)
+  }
+
+  window.addEventListener('keydown', (event) => {
+    if (event.code === 'Space' && event.target instanceof HTMLButtonElement) return
+    if (!['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space'].includes(event.code)) return
+    event.preventDefault()
+    keys.add(event.code)
+    if (mode === 'keyboard' && event.code === 'Space' && !event.repeat) shoot()
+  }, options)
+  window.addEventListener('keyup', (event) => keys.delete(event.code), options)
+  window.addEventListener('blur', () => keys.clear(), options)
+  canvas.addEventListener('pointermove', updatePointer, options)
+  canvas.addEventListener('pointerdown', (event) => {
+    updatePointer(event)
+    if (mode === 'mouse' && event.button === 0) shoot()
+  }, options)
+  window.addEventListener('resize', resize, options)
+  resize()
+
+  exit.addEventListener('click', () => finish())
+  room.onError((code, message) => {
+    console.error('Game server error:', code, message)
+    finish(en.onlineDisconnected)
+  })
+  room.onMessage('fire_rejected', (message: { reason: string }) => {
+    fireFeedback.textContent = message.reason === 'cooldown' ? en.onlineReloading : en.onlineFireUnavailable
+    clearFireFeedbackAt = performance.now() + 1000
+  })
+  room.onMessage('projectile_hit', (event: OceanImpact) => {
+    const now = performance.now()
+    const impact: ProjectileHitEffect = {
+      x: event.x,
+      z: event.z,
+      startedAt: now,
+      targetType: event.targetType,
+      ...(event.targetType === 'ship' ? { destruction: event.destruction } : {}),
+    }
+    projectileHitEffects.push(impact)
+    if (projectileHitEffects.length > 32) projectileHitEffects.shift()
+    if (event.targetType === 'ship' && event.destruction) {
+      shipDestructionEffects.push({
+        targetId: event.targetId,
+        destruction: event.destruction,
+        ship: event.ship,
+        startedAt: now,
+      })
+      if (shipDestructionEffects.length > 16) shipDestructionEffects.shift()
+      if (event.targetId === room.sessionId && gameOverError) scheduleShipDestroyedFinish(now)
+    }
+  })
+  room.onMessage('lightning_strike', (event: OceanLightningStrike) => {
+    const now = performance.now()
+    weather.lightningStrike(event, now)
+    if (event.targetId === room.sessionId) {
+      fireFeedback.textContent = en.onlineLightningHit
+      clearFireFeedbackAt = now + 3000
+    }
+  })
+  if (debugMenu) {
+    room.onMessage('debug_rejected', (message: { reason: string }) => debugMenu.showError(message.reason))
+  }
+  room.onMessage('game_over', (message: { reason: string }) => {
+    if (message.reason === 'ship_destroyed') scheduleShipDestroyedFinish(performance.now())
+  })
+  room.onMessage('leaderboard_update', (entries: OceanLeaderboardEntry[]) => {
+    leaderboardPlayers = entries
+  })
+  room.onLeave((code) => {
+    if (code === SHIP_DESTROYED_CODE) scheduleShipDestroyedFinish(performance.now())
+    else finish(en.onlineDisconnected)
+  })
+
+  let previous = performance.now()
+  function frame(now: number): void {
+    if (ended) return
+    if (gameOverAt !== undefined && now >= gameOverAt) {
+      finish(gameOverError)
+      return
+    }
+    const elapsed = Math.max(0, (now - previous) / 1000)
+    const delta = Math.min(elapsed, 0.05)
+    previous = now
+    const players = room.state?.players
+    const own = players?.get(room.sessionId)
+    if (own && players) {
+      if (!Number.isFinite(room.state.worldSize) || room.state.worldSize <= 0) {
+        console.error('Invalid server world size:', room.state.worldSize)
+        finish(en.onlineWorldUnavailable)
+        return
+      }
+      worldSize = room.state.worldSize
+      if (now >= nextWeatherUpdate) {
+        const serverWeather = room.state.weather
+        if (!serverWeather) {
+          console.error('Server did not provide weather state')
+          finish(en.onlineWeatherUnavailable)
+          return
+        }
+        try {
+          weather.update(serverWeather)
+        } catch (error) {
+          console.error('Invalid server weather:', error)
+          finish(en.onlineWeatherUnavailable)
+          return
+        }
+        nextWeatherUpdate = now + 100
+      }
+      for (const [id, ship] of players) {
+        let render = renderShips.get(id)
+        if (!render) {
+          render = { x: ship.x, z: ship.z, angle: ship.angle }
+          renderShips.set(id, render)
+        } else {
+          interpolateShip(render, ship, delta)
+        }
+      }
+      for (const id of renderShips.keys()) {
+        if (!players.has(id)) renderShips.delete(id)
+      }
+      const ownRender = renderShips.get(room.sessionId)
+      if (ownRender) {
+        camera.x = ownRender.x
+        camera.z = ownRender.z
+      }
+      if (gameOverAt === undefined && now >= nextInput) {
+        room.send('move', getMovement())
+        nextInput = now + 50
+      }
+      score.textContent = `${en.gold}: ${own.gold}`
+      health.textContent = `${en.health}: ${own.health} / ${own.maxHealth}`
+      currentWind = weather.wind()
+      coordinates.textContent =
+        `${en.coordinates}: X ${own.x.toFixed(1)} · Z ${own.z.toFixed(1)}` +
+        (currentWind
+          ? `\n${en.wind}: ${currentWind.direction === 'calm' ? en.calm : currentWind.direction.toUpperCase()} · ${currentWind.speedMS.toFixed(1)} m/s`
+          : '')
+      if (now >= nextHudUpdate) {
+        leaderboardScore.gold = own.gold
+        leaderboard.update(leaderboardPlayers.filter(({ id }) => id !== room.sessionId))
+        nextHudUpdate = now + 250
+      }
+    }
+
+    context.clearRect(0, 0, width, height)
+    context.fillStyle = waterPattern ?? '#0a5269'
+    context.fillRect(0, 0, width, height)
+    if (worldSize > 0) {
+      context.save()
+      context.translate(width / 2 - camera.x * pixelsPerUnit, height / 2 - camera.z * pixelsPerUnit)
+      context.scale(pixelsPerUnit, pixelsPerUnit)
+      context.strokeStyle = 'rgba(255, 255, 255, 0.45)'
+      context.lineWidth = 1 / pixelsPerUnit
+      context.strokeRect(-worldSize / 2, -worldSize / 2, worldSize, worldSize)
+      context.restore()
+    }
+    const icebergs = room.state?.icebergs
+    if (icebergs) drawOnlineIcebergs(context, icebergs, camera, pixelsPerUnit, width, height, now)
+    if (players) shipTrails.draw(context, players, renderShips, camera, pixelsPerUnit, width, height, now)
+    const coins = room.state?.coins
+    if (coins) {
+      for (const coin of coins.values()) {
+        const x = width / 2 + (coin.x - camera.x) * pixelsPerUnit
+        const y = height / 2 + (coin.z - camera.z) * pixelsPerUnit
+        if (x < -5 || x > width + 5 || y < -5 || y > height + 5) continue
+        const pulse = 1 + 0.08 * Math.sin(now / 220 + coin.x * 1.7 + coin.z)
+        context.beginPath()
+        context.arc(x, y, Math.max(2.5, pixelsPerUnit * 0.52) * pulse, 0, Math.PI * 2)
+        context.fillStyle = '#ffd34f'
+        context.fill()
+        context.beginPath()
+        context.arc(x - 1, y - 1, Math.max(1, pixelsPerUnit * 0.16), 0, Math.PI * 2)
+        context.fillStyle = '#fff0a8'
+        context.fill()
+      }
+    }
+    const chests = room.state?.chests
+    if (chests) {
+      for (const chest of chests.values()) {
+        drawChest(context, chest, camera, pixelsPerUnit, width, height, now)
+      }
+    }
+    const projectiles = room.state?.projectiles
+    if (projectiles) {
+      shotTracker.update(projectiles, now)
+      for (const projectile of projectiles.values()) {
+        const x = width / 2 + (projectile.x - camera.x) * pixelsPerUnit
+        const y = height / 2 + (projectile.z - camera.z) * pixelsPerUnit
+        if (x < -8 || x > width + 8 || y < -8 || y > height + 8) continue
+        context.save()
+        context.translate(x, y)
+        context.rotate(-projectile.angle)
+        context.beginPath()
+        context.ellipse(0, -pixelsPerUnit * 0.32, Math.max(2, pixelsPerUnit * 0.19), Math.max(3, pixelsPerUnit * 0.42), 0, 0, Math.PI * 2)
+        context.fillStyle = '#fff0b0'
+        context.fill()
+        context.restore()
+      }
+    }
+    const activeDestructionIds = new Set(
+      shipDestructionEffects
+        .filter((effect) => now - effect.startedAt < getShipDestructionDuration(effect.destruction))
+        .map((effect) => effect.targetId),
+    )
+    if (players) {
+      for (const [id, ship] of players) {
+        const render = renderShips.get(id)
+        if (render && !activeDestructionIds.has(id)) {
+          drawOnlineShip2D(
+            context, id, ship, render, camera, pixelsPerUnit, width, height, id === room.sessionId,
+            shotTracker.shotAt(id), now, currentWind,
+          )
+        }
+      }
+    }
+    drawProjectileHitEffects(context, projectileHitEffects, camera, pixelsPerUnit, width, height, now)
+    drawShipDestructionEffects(
+      context, shipDestructionEffects, camera, pixelsPerUnit, width, height, now, currentWind,
+    )
+    weather.draw(context, camera, pixelsPerUnit, width, height, now)
+    if (clearFireFeedbackAt && now >= clearFireFeedbackAt) {
+      fireFeedback.textContent = ''
+      clearFireFeedbackAt = 0
+    }
+    frameId = requestAnimationFrame(frame)
+  }
+  frameId = requestAnimationFrame(frame)
+  return true
+}

@@ -10,6 +10,7 @@ const app = document.querySelector<HTMLDivElement>('#app')
 if (!app) {
   throw new Error('Application root not found')
 }
+const appRoot: HTMLDivElement = app
 
 const main = document.createElement('main')
 main.className = 'menu'
@@ -17,7 +18,6 @@ const heading = document.createElement('h1')
 const nicknameLabel = document.createElement('label')
 const nicknameInput = document.createElement('input')
 const nicknameError = document.createElement('p')
-const onlineDescription = document.createElement('p')
 const controlsLabel = document.createElement('label')
 const controlsSelect = document.createElement('select')
 const playButton = document.createElement('button')
@@ -36,8 +36,6 @@ nicknameInput.setAttribute('aria-describedby', 'nickname-error')
 nicknameError.id = 'nickname-error'
 nicknameError.className = 'error'
 nicknameError.setAttribute('role', 'status')
-onlineDescription.textContent = en.onlineDescription
-onlineDescription.className = 'mode-description'
 controlsLabel.textContent = en.controlsLabel
 controlsLabel.htmlFor = 'controls'
 controlsSelect.id = 'controls'
@@ -65,7 +63,7 @@ function updatePlayButton(): void {
 nicknameInput.addEventListener('input', updatePlayButton)
 errorMessage.className = 'error'
 errorMessage.setAttribute('role', 'alert')
-playButton.addEventListener('click', async () => {
+async function startOnline(): Promise<void> {
   const nickname = nicknameInput.value.trim()
   if (!nickname || nickname.length > 24 || connecting) return
 
@@ -75,19 +73,20 @@ playButton.addEventListener('click', async () => {
   errorMessage.textContent = ''
   let room: Awaited<ReturnType<typeof import('./game/network/ocean').connectToOcean>> | undefined
   try {
-    const [{ connectToOcean }, { startOnlineGame }] = await Promise.all([
-      import('./game/network/ocean'), import('./game/network/online-game'),
-    ])
+    const { connectToOcean } = await import('./game/network/ocean')
     room = await connectToOcean(nickname)
-    if (await startOnlineGame(app, nickname, mode, room, (error) => {
-      app.append(main)
+    const onFinish = (error?: string) => {
+      appRoot.append(main)
       errorMessage.textContent = error ?? ''
       nicknameInput.focus()
-    })) {
+    }
+    const { startOnlineGame2D } = await import('./game/network/online-game-2d')
+    const started = await startOnlineGame2D(appRoot, nickname, mode, room, onFinish)
+    if (started) {
       main.remove()
     } else {
       await room.leave()
-      errorMessage.textContent = en.graphicsError
+      errorMessage.textContent = en.onlineStartError
     }
   } catch (error) {
     console.error('Failed to start the online game:', error)
@@ -99,10 +98,11 @@ playButton.addEventListener('click', async () => {
     connecting = false
     updatePlayButton()
   }
-})
+}
+playButton.addEventListener('click', () => { void startOnline() })
 main.append(
   heading, nicknameLabel, nicknameInput, nicknameError,
-  onlineDescription, controlsLabel, controlsSelect, playButton, errorMessage,
+  controlsLabel, controlsSelect, playButton, errorMessage,
 )
-app.append(main)
+appRoot.append(main)
 updatePlayButton()

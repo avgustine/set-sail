@@ -1,5 +1,6 @@
 import { createOnlineWeatherSampler } from './online-weather-sampler.ts'
 import { seaRoughness } from './ocean-waves-2d.ts'
+import { drawRain2D } from './online-rain-2d.ts'
 import type { OceanLightningStrike, OceanWeather } from './ocean'
 import { getWindVector } from './wind.ts'
 
@@ -24,6 +25,18 @@ const lightningMarkerDuration = 1050
 
 function wrap(value: number, size: number): number {
   return ((value % size) + size) % size
+}
+
+export function lightningBoltIntersectsViewport(
+  x: number,
+  y: number,
+  pixelsPerUnit: number,
+  width: number,
+  height: number,
+): boolean {
+  const horizontalExtent = pixelsPerUnit * 0.85
+  const boltTop = y - pixelsPerUnit * 6
+  return x + horizontalExtent >= 0 && x - horizontalExtent <= width && boltTop <= height && y >= 0
 }
 
 function cloudRandom(column: number, row: number, salt: number): number {
@@ -318,21 +331,7 @@ export function createOnlineWeather2D() {
       context.restore()
     }
 
-    const dropCount = Math.min(220, Math.round(rainDensity * 55))
-    if (dropCount > 0) {
-      context.save()
-      context.beginPath()
-      for (let index = 0; index < dropCount; index++) {
-        const x = wrap(index * 151.7 + time * wind[0] * 170 * windStrength, width)
-        const y = wrap(index * 93.1 + time * 310, height)
-        context.moveTo(x, y)
-        context.lineTo(x - wind[0] * 8 * windStrength, y + 13 + wind[1] * 4 * windStrength)
-      }
-      context.strokeStyle = `rgba(213, 235, 245, ${Math.min(0.68, 0.3 + rainDensity * 0.1)})`
-      context.lineWidth = rainDensity > 1.5 ? 1.2 : 0.85
-      context.stroke()
-      context.restore()
-    }
+    drawRain2D(context, width, height, rainDensity, wind, windStrength, time)
 
     for (let index = lightningEffects.length - 1; index >= 0; index--) {
       const effect = lightningEffects[index]
@@ -348,7 +347,7 @@ export function createOnlineWeather2D() {
       if (age < lightningBoltDuration) {
         context.save()
         context.globalAlpha = 1 - age / lightningBoltDuration
-        if (age < 75) {
+        if (age < 75 && lightningBoltIntersectsViewport(x, y, pixelsPerUnit, width, height)) {
           context.fillStyle = `rgba(239, 250, 255, ${(1 - age / 75) * 0.28})`
           context.fillRect(0, 0, width, height)
         }

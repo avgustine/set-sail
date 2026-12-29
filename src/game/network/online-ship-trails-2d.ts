@@ -125,7 +125,7 @@ export function createOnlineShipTrails2D() {
           context.translate(bowX, bowY)
           context.rotate(Math.atan2(-directionX, directionZ))
           context.globalAlpha = Math.min(0.7, 0.25 + speed * 0.045)
-          context.strokeStyle = '#d5fff7'
+          context.strokeStyle = '#d8edf3'
           context.lineWidth = Math.max(0.8, pixelsPerUnit * scale * 0.085)
           context.beginPath()
           context.moveTo(-bowWidth, -bowWidth * 0.2)
@@ -159,7 +159,7 @@ export function createOnlineShipTrails2D() {
       context.translate(x, y)
       context.rotate(particle.angle)
       context.globalAlpha = particle.opacity * (1 - progress) ** 2
-      context.strokeStyle = particle.side === 0 ? '#b9f4ed' : '#e3fff8'
+      context.strokeStyle = particle.side === 0 ? '#c3dbe2' : '#edf4f5'
       context.lineWidth = Math.max(0.8, pixelsPerUnit * particle.width * 0.3 * (1 - progress * 0.5))
       context.beginPath()
       const waveWidth = particle.width * pixelsPerUnit * growth

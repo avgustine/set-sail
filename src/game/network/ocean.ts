@@ -121,6 +121,7 @@ export interface OceanWeather {
 
 interface OceanState {
   worldSize: number
+  worldCornerRadiusPercent?: number
   mapSeed: number
   fleetSettings: OceanFleetSettings
   weather: OceanWeather

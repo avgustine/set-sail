@@ -7,6 +7,7 @@ import {
 } from '../ui/fleet-panel'
 import { drawOnlineIcebergs } from './online-icebergs-2d'
 import { drawOnlineIslands } from './online-islands-2d'
+import { createWorldBoundaryDecorations } from './online-world-boundary-2d'
 import {
   drawProjectileHitEffects, drawShipDestructionEffects, getShipDestructionDuration,
   sinkingDuration, type ProjectileHitEffect, type ShipDestructionEffect,
@@ -236,6 +237,7 @@ export async function startOnlineGame2D(
     diamondUnitShort: en.diamondUnitShort,
   }, () => room.send('fleet_upgrade'))
   const shipTrails = createOnlineShipTrails2D()
+  const worldBoundaryDecorations = createWorldBoundaryDecorations()
   const weather = createOnlineWeather2D()
   let leaderboardPlayers: OceanLeaderboardEntry[] = []
   let ended = false
@@ -648,27 +650,10 @@ export async function startOnlineGame2D(
       context.fillRect(0, 0, width, height)
     }
     if (worldSize > 0) {
-      context.save()
-      context.translate(width / 2 - camera.x * pixelsPerUnit, height / 2 - camera.z * pixelsPerUnit)
-      context.scale(pixelsPerUnit, pixelsPerUnit)
-      context.strokeStyle = 'rgba(255, 255, 255, 0.45)'
-      context.lineWidth = 1 / pixelsPerUnit
-      const left = -worldSize / 2
-      const top = -worldSize / 2
-      const cornerRadius = worldSize * 0.2
-      context.beginPath()
-      context.moveTo(left + cornerRadius, top)
-      context.lineTo(left + worldSize - cornerRadius, top)
-      context.quadraticCurveTo(left + worldSize, top, left + worldSize, top + cornerRadius)
-      context.lineTo(left + worldSize, top + worldSize - cornerRadius)
-      context.quadraticCurveTo(left + worldSize, top + worldSize, left + worldSize - cornerRadius, top + worldSize)
-      context.lineTo(left + cornerRadius, top + worldSize)
-      context.quadraticCurveTo(left, top + worldSize, left, top + worldSize - cornerRadius)
-      context.lineTo(left, top + cornerRadius)
-      context.quadraticCurveTo(left, top, left + cornerRadius, top)
-      context.closePath()
-      context.stroke()
-      context.restore()
+      worldBoundaryDecorations.draw(
+        context, worldSize, camera, pixelsPerUnit, width, height,
+        room.state?.worldCornerRadiusPercent ?? 20, now,
+      )
     }
     if (islands) drawOnlineIslands(context, islands, camera, pixelsPerUnit, width, height, now, currentWind)
     const diamondsInWorld = room.state?.diamonds

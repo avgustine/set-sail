@@ -72,12 +72,12 @@ void main() {
 
   vec3 deepWater = mix(vec3(0.015, 0.20, 0.30), vec3(0.02, 0.15, 0.23), rough);
   vec3 midWater = mix(vec3(0.025, 0.37, 0.45), vec3(0.035, 0.27, 0.35), rough);
-  vec3 brightWater = mix(vec3(0.11, 0.54, 0.58), vec3(0.10, 0.40, 0.46), rough);
+  vec3 brightWater = mix(vec3(0.07, 0.42, 0.50), vec3(0.06, 0.32, 0.40), rough);
   deepWater = mix(deepWater, mix(vec3(0.07, 0.50, 0.53), vec3(0.06, 0.34, 0.39), rough), shallows);
   midWater = mix(midWater, mix(vec3(0.14, 0.68, 0.67), vec3(0.10, 0.49, 0.51), rough), shallows);
   brightWater = mix(brightWater, mix(vec3(0.40, 0.88, 0.80), vec3(0.24, 0.66, 0.63), rough), shallows);
   vec3 color = mix(deepWater, midWater, smoothstep(0.37, 0.52, shapes));
-  color = mix(color, brightWater, smoothstep(0.56, 0.68, shapes) * 0.8);
+  color = mix(color, brightWater, smoothstep(0.56, 0.68, shapes) * (1.0 - shallows * 0.5));
 
   float breaks = smoothstep(0.39, 0.61, noise(flow * 1.4 + vec2(6.7, time * 0.025)));
   float crest = 1.0 - smoothstep(0.006, 0.024, abs(shapes - 0.62));

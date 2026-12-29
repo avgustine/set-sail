@@ -19,7 +19,20 @@ test('projectiles interpolate between server snapshots instead of teleporting', 
   // Assert
   assert.equal(firstX, 0)
   assert.ok(moved.get('one')!.x > 0 && moved.get('one')!.x < 10)
-  assert.equal(moved.get('one')?.angle, Math.PI / 2)
+    const angle = moved.get('one')?.angle ?? 0
+    assert.ok(angle > 0 && angle < Math.PI / 2)
+})
+
+test('large projectile server jumps snap instead of sliding across the map', () => {
+    // Arrange
+    const interpolator = createProjectileInterpolator()
+    interpolator.update(new Map([['one', projectile(0)]]), 1 / 60)
+
+    // Act
+    const snapped = interpolator.update(new Map([['one', projectile(30)]]), 1 / 60)
+
+    // Assert
+    assert.equal(snapped.get('one')?.x, 30)
 })
 
 test('removed projectiles are immediately removed from interpolation state', () => {

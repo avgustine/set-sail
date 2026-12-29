@@ -7,8 +7,7 @@ export function drawShipFire(
   stage: number,
   now: number,
   windX: number,
-  windZ: number,
-  pixelsPerShipUnit: number,
+    windZ: number,
 ): void {
   const mastCount = getShipStageByIndex(DEFAULT_SHIP_CLASS, stage).appearance.mastPositions.length
   const anchors = [[-0.38, -0.6], [0.42, 0.12], [-0.12, 1.02]] as const

@@ -25,12 +25,12 @@ import {
 
 interface Position {
   x: number
-  z: number
+    y: number
 }
 
-export function snapshotPositions<T extends Position>(positions: ReadonlyMap<string, T> | undefined): Map<string, Position> {
+export function snapshotPositions<T extends { x: number, z: number }>(positions: ReadonlyMap<string, T> | undefined): Map<string, Position> {
   if (!positions) return new Map()
-  return new Map([...positions].map(([id, position]) => [id, { x: position.x, z: position.z }]))
+    return new Map([...positions].map(([id, position]) => [id, { x: position.x, y: position.z }]))
 }
 
 export function createResourceCollectionEffects() {
@@ -79,8 +79,8 @@ export function createResourceCollectionEffects() {
   }
 
   function updatePositions(
-    coins: ReadonlyMap<string, Position> | undefined,
-    diamonds: ReadonlyMap<string, Position> | undefined,
+      coins: ReadonlyMap<string, { x: number, z: number }> | undefined,
+      diamonds: ReadonlyMap<string, { x: number, z: number }> | undefined,
     fullFleet: boolean,
   ): void {
     previousCoinPositions = snapshotPositions(coins)

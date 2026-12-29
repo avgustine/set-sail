@@ -261,7 +261,7 @@ export function drawOnlineShip2D(
   }
 
   if (ship.burning) {
-    drawShipFire(context, id, ship.stage, now, sailTrim.windX, sailTrim.windZ, size)
+    drawShipFire(context, id, ship.stage, now, sailTrim.windX, sailTrim.windZ)
   }
 
   if (ship.frozen) {

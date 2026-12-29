@@ -26,10 +26,6 @@ const cloudSpriteHeight = 112
 const lightningBoltDuration = 420
 const lightningMarkerDuration = 1050
 
-function wrap(value: number, size: number): number {
-  return ((value % size) + size) % size
-}
-
 export function lightningBoltIntersectsViewport(
   x: number,
   y: number,

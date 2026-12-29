@@ -3,6 +3,7 @@ import type { ControlMode } from '../controls'
 import { createDebugMenu } from '../ui/debug-menu'
 import { createLeaderboard } from '../ui/leaderboard'
 import { drawOnlineIcebergs } from './online-icebergs-2d'
+import { drawOnlineIslands } from './online-islands-2d'
 import {
   drawProjectileHitEffects, drawShipDestructionEffects, getShipDestructionDuration,
   sinkingDuration, type ProjectileHitEffect, type ShipDestructionEffect,
@@ -389,6 +390,8 @@ export async function startOnlineGame2D(
       context.strokeRect(-worldSize / 2, -worldSize / 2, worldSize, worldSize)
       context.restore()
     }
+    const islands = room.state?.islands
+    if (islands) drawOnlineIslands(context, islands, camera, pixelsPerUnit, width, height, now, currentWind)
     const icebergs = room.state?.icebergs
     if (icebergs) drawOnlineIcebergs(context, icebergs, camera, pixelsPerUnit, width, height, now)
     if (players) shipTrails.draw(context, players, renderShips, camera, pixelsPerUnit, width, height, now)

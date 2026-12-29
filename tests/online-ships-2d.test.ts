@@ -14,6 +14,8 @@ class RecordingContext implements ShipContext {
   font = ''
   ellipses = 0
   arcs = 0
+  readonly fills: CanvasRenderingContext2D['fillStyle'][] = []
+  readonly strokes: CanvasRenderingContext2D['strokeStyle'][] = []
   readonly linePoints: Array<[number, number]> = []
 
   private readonly alphaStack: number[] = []
@@ -52,8 +54,8 @@ class RecordingContext implements ShipContext {
   ): void {
     this.arcs++
   }
-  fill(): void {}
-  stroke(): void {}
+  fill(): void { this.fills.push(this.fillStyle) }
+  stroke(): void { this.strokes.push(this.strokeStyle) }
   fillRect(_x: number, _y: number, _width: number, _height: number): void {}
   strokeRect(_x: number, _y: number, _width: number, _height: number): void {}
   fillText(_text: string, _x: number, _y: number, _maxWidth?: number): void {}
@@ -126,16 +128,29 @@ test('frozen 2D ships add an animated ice ring around the staged model', () => {
 })
 
 test('burning 2D ships draw animated fire and smoke only while burning', () => {
-  const normalContext = new RecordingContext()
-  const burningContext = new RecordingContext()
+  // Arrange
   const render = { x: 0, z: 0, angle: 0 }
   const camera = { x: 0, z: 0, angle: 0 }
-  drawOnlineShip2D(normalContext, 'player', createShip(0), render, camera, 10, 800, 600, true, undefined, 0)
-  drawOnlineShip2D(
-    burningContext, 'player', { ...createShip(0), burning: true }, render, camera, 10, 800, 600,
-    true, undefined, 0,
-  )
-  assert.ok(burningContext.ellipses > normalContext.ellipses)
+  const contexts = [0, 1, 2].map(() => ({ normal: new RecordingContext(), burning: new RecordingContext() }))
+
+  // Act
+  for (const [stage, { normal, burning }] of contexts.entries()) {
+    drawOnlineShip2D(normal, 'player', createShip(stage), render, camera, 10, 800, 600, true, undefined, 0)
+    drawOnlineShip2D(
+      burning, 'player', { ...createShip(stage), burning: true }, render, camera, 10, 800, 600,
+      true, undefined, 0,
+    )
+  }
+
+  // Assert
+  for (const { normal, burning } of contexts) {
+    assert.ok(burning.ellipses > normal.ellipses)
+    assert.ok(burning.fills.includes('#f05a24'))
+    assert.ok(burning.fills.includes('#303d3b'))
+    assert.ok(burning.strokes.includes('#ff873b'))
+    assert.ok(!normal.fills.includes('#f05a24'))
+    assert.ok(!normal.strokes.includes('#ff873b'))
+  }
 })
 
 test('sails trim to wind direction and billow more in stronger crosswinds', () => {

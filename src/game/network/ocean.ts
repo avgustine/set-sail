@@ -69,6 +69,13 @@ export interface OceanIceberg {
   ttlSeconds: number
 }
 
+export interface OceanIsland {
+  x: number
+  z: number
+  radius: number
+  points: readonly { x: number, z: number }[]
+}
+
 export interface OceanLeaderboardEntry {
   id: string
   name: string
@@ -90,7 +97,9 @@ export interface OceanWeather {
 
 interface OceanState {
   worldSize: number
+  mapSeed: number
   weather: OceanWeather
+  islands: Map<string, OceanIsland>
   players: Map<string, OceanPlayer>
   coins: Map<string, OceanCoin>
   chests: Map<string, OceanChest>

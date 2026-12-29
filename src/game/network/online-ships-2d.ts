@@ -1,5 +1,6 @@
 import { DEFAULT_SHIP_CLASS, getShipStageByIndex } from '../entities/ship-classes.ts'
 import type { OceanPlayer, OceanProjectile } from './ocean'
+import { drawShipFire } from './online-ship-fire-2d.ts'
 import { getWindVector } from './wind.ts'
 
 export interface RenderShip {
@@ -40,62 +41,6 @@ export function getSailTrim(heading: number, wind: ShipWind | undefined) {
     windZ: localZ,
     strength: speed,
   }
-}
-
-function drawShipFire(
-  context: ShipDrawingContext,
-  shipId: string,
-  stage: number,
-  now: number,
-  windX: number,
-  windZ: number,
-): void {
-  const mastPositions = getShipStageByIndex(DEFAULT_SHIP_CLASS, stage).appearance.mastPositions
-  const anchors = [[-0.42, -0.48], [0.46, 0.2], [-0.12, 1.12]] as const
-  const seed = [...shipId].reduce((value, character) => value + character.charCodeAt(0), 0)
-
-  anchors.forEach(([anchorX, anchorY], index) => {
-    const activeAnchor = index < mastPositions.length + 1
-    if (!activeAnchor) return
-
-    const phase = now / 95 + seed * 0.13 + index * 2.1
-    const flicker = 0.5 + 0.5 * Math.sin(phase)
-    const height = 0.24 + flicker * 0.2
-    context.beginPath()
-    context.moveTo(anchorX - 0.12, anchorY + 0.12)
-    context.quadraticCurveTo(anchorX - 0.09, anchorY - height * 0.3, anchorX + Math.sin(phase) * 0.045, anchorY - height)
-    context.quadraticCurveTo(anchorX + 0.13, anchorY - height * 0.28, anchorX + 0.12, anchorY + 0.12)
-    context.closePath()
-    context.fillStyle = '#e65e27'
-    context.fill()
-
-    context.beginPath()
-    context.moveTo(anchorX - 0.055, anchorY + 0.08)
-    context.quadraticCurveTo(anchorX - 0.035, anchorY - height * 0.15, anchorX + Math.sin(phase + 1) * 0.025, anchorY - height * 0.62)
-    context.quadraticCurveTo(anchorX + 0.06, anchorY - height * 0.08, anchorX + 0.055, anchorY + 0.08)
-    context.closePath()
-    context.fillStyle = '#ffd45c'
-    context.fill()
-
-    for (let puff = 0; puff < 2; puff++) {
-      const progress = (now / 1200 + index * 0.31 + puff * 0.5 + seed * 0.007) % 1
-      context.save()
-      context.globalAlpha *= (1 - progress) * 0.32
-      context.beginPath()
-      context.ellipse(
-        anchorX + windX * progress * 0.36 + Math.sin(phase + puff) * 0.035,
-        anchorY + windZ * progress * 0.2 - progress * 0.72,
-        0.07 + progress * 0.12,
-        0.055 + progress * 0.1,
-        0,
-        0,
-        Math.PI * 2,
-      )
-      context.fillStyle = '#c9d0ce'
-      context.fill()
-      context.restore()
-    }
-  })
 }
 
 export function createOnlineShotTracker() {
@@ -316,7 +261,7 @@ export function drawOnlineShip2D(
   }
 
   if (ship.burning) {
-    drawShipFire(context, id, ship.stage, now, sailTrim.windX, sailTrim.windZ)
+    drawShipFire(context, id, ship.stage, now, sailTrim.windX, sailTrim.windZ, size)
   }
 
   if (ship.frozen) {

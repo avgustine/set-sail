@@ -31,11 +31,13 @@
 
 .hud {
   top: 1rem;
+  box-sizing: border-box;
   max-width: calc(100% - 14rem);
 }
 
 .leaderboard {
   position: absolute;
+  box-sizing: border-box;
   top: 1rem;
   right: 1rem;
   width: 10rem;
@@ -79,7 +81,7 @@
 
 @media (max-width: 600px) {
   .hud {
-    max-width: calc(100% - 11rem);
+    max-width: calc(100% - min(10rem, 38vw) - 3rem);
   }
 }
 

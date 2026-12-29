@@ -15,6 +15,7 @@ import { createOnlineShotTracker, drawOnlineShip2D, type RenderShip, type ShipWi
 import { createProjectileInterpolator } from './online-projectile-interpolation'
 import { drawGoldCoin } from './online-gold-coin-2d'
 import { drawDiamond } from './online-diamond-2d'
+import { drawHealthHeart } from './online-health-heart-2d'
 import { createHoldFire } from './hold-fire'
 import { drawCannonProjectile, projectileAlliance, type RenderProjectile } from './online-cannon-projectile-2d'
 import { createOnlineShipTrails2D } from './online-ship-trails-2d'
@@ -170,68 +171,13 @@ export async function startOnlineGame2D(
   healthIcon.height = 128
   healthIcon.setAttribute('aria-hidden', 'true')
   const healthIconContext = healthIcon.getContext('2d')
-  if (healthIconContext) {
-    healthIconContext.setTransform(1, 0, 0, 1, 64, 64)
-    healthIconContext.save()
-    healthIconContext.scale(0.54, 0.54)
-
-    const traceHeart = () => {
-      healthIconContext.beginPath()
-      healthIconContext.moveTo(0, -28)
-      healthIconContext.bezierCurveTo(-9, -49, -29, -51, -43, -39)
-      healthIconContext.bezierCurveTo(-60, -24, -52, -7, -45, 9)
-      healthIconContext.bezierCurveTo(-34, 29, -10, 46, 0, 50)
-      healthIconContext.bezierCurveTo(10, 46, 34, 29, 45, 9)
-      healthIconContext.bezierCurveTo(52, -7, 60, -24, 43, -39)
-      healthIconContext.bezierCurveTo(29, -51, 9, -49, 0, -28)
-      healthIconContext.closePath()
-    }
-
-    healthIconContext.save()
-    healthIconContext.translate(0, 4)
-    traceHeart()
-    healthIconContext.fillStyle = '#a91f25'
-    healthIconContext.fill()
-    healthIconContext.restore()
-
-    traceHeart()
-    const heartFill = healthIconContext.createLinearGradient(-34, -48, 34, 48)
-    heartFill.addColorStop(0, '#ff9778')
-    heartFill.addColorStop(0.34, '#ff654c')
-    heartFill.addColorStop(0.72, '#ed3c32')
-    heartFill.addColorStop(1, '#c52a28')
-    healthIconContext.fillStyle = heartFill
-    healthIconContext.shadowColor = 'rgba(111, 20, 23, 0.38)'
-    healthIconContext.shadowBlur = 6
-    healthIconContext.fill()
-    healthIconContext.shadowBlur = 0
-    healthIconContext.strokeStyle = '#b92727'
-    healthIconContext.lineWidth = 2.5
-    healthIconContext.stroke()
-
-    healthIconContext.save()
-    traceHeart()
-    healthIconContext.clip()
-    healthIconContext.beginPath()
-    healthIconContext.moveTo(12, -43)
-    healthIconContext.bezierCurveTo(48, -40, 54, -8, 39, 15)
-    healthIconContext.bezierCurveTo(27, 33, 10, 45, 0, 50)
-    healthIconContext.lineTo(0, 29)
-    healthIconContext.bezierCurveTo(20, 15, 34, 0, 35, -17)
-    healthIconContext.bezierCurveTo(35, -29, 26, -38, 12, -43)
-    healthIconContext.closePath()
-    const heartBevel = healthIconContext.createLinearGradient(10, -20, 38, 40)
-    heartBevel.addColorStop(0, 'rgba(190, 31, 34, 0)')
-    heartBevel.addColorStop(1, 'rgba(111, 16, 23, 0.48)')
-    healthIconContext.fillStyle = heartBevel
-    healthIconContext.fill()
-    healthIconContext.restore()
-
-    healthIconContext.restore()
-  }
+  if (healthIconContext) drawHealthHeart(healthIconContext, 64, 64)
   const healthValue = document.createElement('span')
   healthValue.className = 'health-counter-value'
-  health.append(healthIcon, healthValue)
+  const healthDamage = document.createElement('span')
+  healthDamage.className = 'health-counter-damage'
+  healthDamage.setAttribute('aria-hidden', 'true')
+  health.append(healthIcon, healthValue, healthDamage)
   const diamonds = document.createElement('p')
   diamonds.className = 'diamond-counter'
   const diamondIcon = document.createElement('canvas')
@@ -250,6 +196,9 @@ export async function startOnlineGame2D(
   const resourceHud = document.createElement('div')
   resourceHud.className = 'resource-hud'
   resourceHud.append(health, score, diamonds)
+  const damageVignette = document.createElement('div')
+  damageVignette.className = 'damage-vignette'
+  damageVignette.setAttribute('aria-hidden', 'true')
   const helpText = mode === 'keyboard' ? en.onlineKeyboardHelp : en.onlineMouseHelp
   const fireFeedback = document.createElement('p')
   fireFeedback.setAttribute('role', 'status')
@@ -263,8 +212,7 @@ export async function startOnlineGame2D(
   exit.className = 'online-exit'
   exit.textContent = en.returnToMenu
   hud.append(playerName, fireFeedback)
-  game.append(resourceHud)
-  game.append(waterCanvas, canvas, hud, coordinates, exit)
+  game.append(waterCanvas, canvas, damageVignette, hud, coordinates, exit, resourceHud)
   container.append(game)
 
   const leaderboardScore = { gold: 0 }
@@ -299,6 +247,7 @@ export async function startOnlineGame2D(
   let nextInput = 0
   let nextHudUpdate = 0
   let nextWeatherUpdate = 0
+  let previousOwnHealth: number | undefined
   const holdFire = createHoldFire(300)
   let hasPointer = false
   let pointerX = 0
@@ -585,6 +534,24 @@ export async function startOnlineGame2D(
       diamondValue.textContent = String(own.diamonds)
       diamonds.setAttribute('aria-label', `Diamond: ${own.diamonds}`)
       diamonds.hidden = !hasFullFleet
+      if (previousOwnHealth !== undefined && own.health < previousOwnHealth) {
+        const healthLost = previousOwnHealth - own.health
+        health.classList.remove('health-counter-damaged')
+        void health.offsetWidth
+        health.classList.add('health-counter-damaged')
+
+        healthDamage.textContent = `-${healthLost}`
+        healthDamage.classList.remove('health-counter-damage-active')
+        void healthDamage.offsetWidth
+        healthDamage.classList.add('health-counter-damage-active')
+
+        if (healthLost >= Math.max(15, own.maxHealth * 0.2)) {
+          damageVignette.classList.remove('damage-vignette-active')
+          void damageVignette.offsetWidth
+          damageVignette.classList.add('damage-vignette-active')
+        }
+      }
+      previousOwnHealth = own.health
       healthValue.textContent = `${own.health} / ${own.maxHealth}`
       health.setAttribute('aria-label', `${en.health}: ${own.health} / ${own.maxHealth}`)
       if (fleetSettings) {

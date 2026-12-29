@@ -15,6 +15,8 @@ export interface OceanPlayer {
   stage: number
   scale: number
   weaponId: string
+  fleetId: string
+  minionLevel: number
 }
 
 export interface OceanProjectile {
@@ -76,6 +78,16 @@ export interface OceanIsland {
   points: readonly { x: number, z: number }[]
 }
 
+export interface OceanFleetSettings {
+  basicMinionPrice: number
+  requiredGold: number
+  maxMinions: number
+}
+
+export type OceanFleetHireResult =
+  | { ok: true, minionId: string }
+  | { ok: false, reason: 'unavailable' | 'stage_required' | 'insufficient_gold' | 'fleet_full' | 'no_space' }
+
 export interface OceanLeaderboardEntry {
   id: string
   name: string
@@ -98,6 +110,7 @@ export interface OceanWeather {
 interface OceanState {
   worldSize: number
   mapSeed: number
+  fleetSettings: OceanFleetSettings
   weather: OceanWeather
   islands: Map<string, OceanIsland>
   players: Map<string, OceanPlayer>

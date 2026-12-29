@@ -2,6 +2,7 @@ import { en } from '../../assets/strings/en'
 import type { ControlMode } from '../controls'
 import { createDebugMenu } from '../ui/debug-menu'
 import { createLeaderboard } from '../ui/leaderboard'
+import { createFleetPanel, createFleetHireButton, type FleetPanelMinion } from '../ui/fleet-panel'
 import { drawOnlineIcebergs } from './online-icebergs-2d'
 import { drawOnlineIslands } from './online-islands-2d'
 import {
@@ -9,6 +10,8 @@ import {
   sinkingDuration, type ProjectileHitEffect, type ShipDestructionEffect,
 } from './online-hit-effects-2d'
 import { createOnlineShotTracker, drawOnlineShip2D, type RenderShip, type ShipWind } from './online-ships-2d'
+import { createProjectileInterpolator } from './online-projectile-interpolation'
+import { drawCannonProjectile, projectileAlliance, type RenderProjectile } from './online-cannon-projectile-2d'
 import { createOnlineShipTrails2D } from './online-ship-trails-2d'
 import { createOnlineWeather2D } from './online-weather-2d'
 import {
@@ -151,6 +154,15 @@ export async function startOnlineGame2D(
 
   const leaderboardScore = { gold: 0 }
   const leaderboard = createLeaderboard(game, nickname, leaderboardScore, room.sessionId)
+  const fleetPanel = createFleetPanel(game, { fleet: en.fleet })
+  const fleetHireButton = createFleetHireButton(game, {
+    hire: en.hire,
+    hireUnavailable: en.fleetUnavailable,
+    fleetFull: en.fleetFull,
+    stageRequired: en.fleetStageRequired,
+    insufficientGold: en.fleetInsufficientGold,
+    noSpace: en.fleetNoSpace,
+  }, () => room.send('fleet_hire'))
   const shipTrails = createOnlineShipTrails2D()
   const weather = createOnlineWeather2D()
   let leaderboardPlayers: OceanLeaderboardEntry[] = []
@@ -159,6 +171,7 @@ export async function startOnlineGame2D(
   let gameOverError: string | undefined
   let frameId = 0
   let clearFireFeedbackAt = 0
+  let fleetErrorClearAt = 0
   let nextInput = 0
   let nextHudUpdate = 0
   let nextWeatherUpdate = 0
@@ -176,6 +189,7 @@ export async function startOnlineGame2D(
   const projectileHitEffects: ProjectileHitEffect[] = []
   const shipDestructionEffects: ShipDestructionEffect[] = []
   const shotTracker = createOnlineShotTracker()
+  const projectileInterpolator = createProjectileInterpolator()
   const camera: RenderShip = { x: 0, z: 0, angle: 0 }
   let currentWind: ShipWind | undefined
 
@@ -238,6 +252,7 @@ export async function startOnlineGame2D(
   }
 
   window.addEventListener('keydown', (event) => {
+    if (event.code === 'Digit1' && !event.repeat) room.send('fleet_hire')
     if (event.code === 'Space' && event.target instanceof HTMLButtonElement) return
     if (!['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space'].includes(event.code)) return
     event.preventDefault()
@@ -298,6 +313,11 @@ export async function startOnlineGame2D(
   }
   room.onMessage('game_over', (message: { reason: string }) => {
     if (message.reason === 'ship_destroyed') scheduleShipDestroyedFinish(performance.now())
+  })
+  room.onMessage('fleet_hire_result', (result) => {
+    fleetErrorClearAt = result.ok ? 0 : performance.now() + 3000
+    if (result.ok) fleetHireButton.clearError()
+    else fleetHireButton.showError(result.reason)
   })
   room.onMessage('leaderboard_update', (entries: OceanLeaderboardEntry[]) => {
     leaderboardPlayers = entries
@@ -365,6 +385,24 @@ export async function startOnlineGame2D(
       }
       score.textContent = `${en.gold}: ${own.gold}`
       health.textContent = `${en.health}: ${own.health} / ${own.maxHealth}`
+      const fleetSettings = room.state.fleetSettings
+      const ownMinions: FleetPanelMinion[] = fleetSettings
+        ? [...players.values()].filter((ship) => ship.fleetId === room.sessionId && ship.minionLevel > 0)
+          .map((ship) => ({ id: `${ship.name}-${ship.x}-${ship.z}`, name: ship.name, health: ship.health, maxHealth: ship.maxHealth }))
+        : []
+      if (fleetSettings) {
+        const finalStage = own.stage === 2
+        const visible = finalStage
+        fleetPanel.panel.hidden = !visible
+        fleetHireButton.update(fleetSettings.basicMinionPrice, fleetSettings.maxMinions, ownMinions.length,
+          visible, visible && own.gold - fleetSettings.requiredGold >= fleetSettings.basicMinionPrice)
+        fleetPanel.update(ownMinions, fleetSettings.maxMinions)
+        const hudRight = hud.getBoundingClientRect().right - game.getBoundingClientRect().left
+        fleetHireButton.button.style.left = `${hudRight + 8}px`
+        const leaderboardBottom = leaderboard.panel.getBoundingClientRect().bottom
+        const gameTop = game.getBoundingClientRect().top
+        fleetPanel.panel.style.top = `${leaderboardBottom - gameTop + 15}px`
+      }
       currentWind = weather.wind()
       coordinates.textContent =
         `${en.coordinates}: X ${own.x.toFixed(1)} · Z ${own.z.toFixed(1)}` +
@@ -421,17 +459,20 @@ export async function startOnlineGame2D(
     const projectiles = room.state?.projectiles
     if (projectiles) {
       shotTracker.update(projectiles, now)
-      for (const projectile of projectiles.values()) {
-        const x = width / 2 + (projectile.x - camera.x) * pixelsPerUnit
-        const y = height / 2 + (projectile.z - camera.z) * pixelsPerUnit
+      const renderedProjectiles = projectileInterpolator.update(projectiles, delta)
+      for (const [id] of projectiles) {
+        const render = renderedProjectiles.get(id)
+        if (!render) continue
+        const x = width / 2 + (render.x - camera.x) * pixelsPerUnit
+        const y = height / 2 + (render.z - camera.z) * pixelsPerUnit
         if (x < -8 || x > width + 8 || y < -8 || y > height + 8) continue
+        const projectile = projectiles.get(id)
+        if (!projectile) continue
+        const alliance = projectileAlliance(projectile, players, room.sessionId)
         context.save()
         context.translate(x, y)
-        context.rotate(-projectile.angle)
-        context.beginPath()
-        context.ellipse(0, -pixelsPerUnit * 0.32, Math.max(2, pixelsPerUnit * 0.19), Math.max(3, pixelsPerUnit * 0.42), 0, 0, Math.PI * 2)
-        context.fillStyle = '#fff0b0'
-        context.fill()
+        const visual: RenderProjectile = render
+        drawCannonProjectile(context, visual, alliance, pixelsPerUnit, now)
         context.restore()
       }
     }
@@ -456,6 +497,10 @@ export async function startOnlineGame2D(
       context, shipDestructionEffects, camera, pixelsPerUnit, width, height, now, currentWind,
     )
     weather.draw(context, camera, pixelsPerUnit, width, height, now)
+    if (fleetErrorClearAt && now >= fleetErrorClearAt) {
+      fleetHireButton.clearError()
+      fleetErrorClearAt = 0
+    }
     if (clearFireFeedbackAt && now >= clearFireFeedbackAt) {
       fireFeedback.textContent = ''
       clearFireFeedbackAt = 0

@@ -3,6 +3,7 @@ import './styles/menu.css'
 import './styles/game.css'
 import { en } from './assets/strings/en'
 import type { ControlMode } from './game/controls'
+import { createRandomNickname } from './game/nickname'
 
 document.title = en.title
 
@@ -32,6 +33,7 @@ nicknameInput.name = 'nickname'
 nicknameInput.type = 'text'
 nicknameInput.autocomplete = 'username'
 nicknameInput.placeholder = en.nicknamePlaceholder
+nicknameInput.value = createRandomNickname()
 nicknameInput.setAttribute('aria-describedby', 'nickname-error')
 nicknameError.id = 'nickname-error'
 nicknameError.className = 'error'

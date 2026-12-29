@@ -61,5 +61,5 @@ export function createLeaderboard(
     list.replaceChildren(...rows)
   }
 
-  return { update }
+  return { panel, update }
 }

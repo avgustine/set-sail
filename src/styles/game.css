@@ -83,6 +83,111 @@
   .hud {
     max-width: calc(100% - min(10rem, 38vw) - 3rem);
   }
+
+  .fleet-hire-button {
+    left: 8.25rem;
+  }
+}
+
+.fleet-panel {
+  position: absolute;
+  box-sizing: border-box;
+  top: 8.5rem;
+  right: 1rem;
+  width: 10rem;
+  max-width: 38vw;
+  max-height: calc(100% - 11.5rem);
+  overflow-y: auto;
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.5rem;
+  background: rgb(0 0 0 / 65%);
+  font-size: 0.75rem;
+}
+
+.fleet-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.4rem;
+  margin-bottom: 0.4rem;
+}
+
+.fleet-header h2 {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.fleet-count {
+  color: rgb(245 248 250 / 75%);
+  font-variant-numeric: tabular-nums;
+}
+
+.fleet-hire-button {
+  position: absolute;
+  left: 8.25rem;
+  top: 1.35rem;
+  width: auto;
+  margin: 0.35rem 0 0;
+  padding: 0.42rem 0.55rem;
+  font-size: 0.75rem;
+  pointer-events: auto;
+}
+
+.fleet-hire-button[data-error]::after {
+  content: ' — ' attr(data-error);
+}
+
+.fleet-hire {
+  width: 100%;
+  margin: 0;
+  padding: 0.45rem 0.35rem;
+  font-size: 0.75rem;
+}
+
+.fleet-hire[data-error]::after {
+  content: ' — ' attr(data-error);
+}
+
+.fleet-list {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0.45rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fleet-minion {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.fleet-minion-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fleet-minion-health {
+  display: block;
+  width: 100%;
+  height: 0.32rem;
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 25%);
+  border-radius: 0.12rem;
+  background: rgb(0 0 0 / 55%);
+}
+
+.fleet-minion-health-fill {
+  display: block;
+  height: 100%;
+  transition: width 180ms linear, background 180ms linear;
+}
+
+@media (max-width: 600px) {
+  .fleet-panel {
+    top: 7.5rem;
+    max-height: calc(100% - 9.5rem);
+  }
 }
 
 .coordinates {

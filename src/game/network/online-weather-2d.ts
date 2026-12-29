@@ -3,6 +3,7 @@ import { seaRoughness } from './ocean-waves-2d.ts'
 import { drawCloudRain2D, drawRain2D, type RainCloudAnchor } from './online-rain-2d.ts'
 import type { OceanLightningStrike, OceanWeather } from './ocean'
 import { getWindVector } from './wind.ts'
+import { drawHurricane2D } from './online-hurricane-2d.ts'
 
 interface WeatherCamera {
   x: number
@@ -346,62 +347,22 @@ export function createOnlineWeather2D() {
       context.fillStyle = stormGradient
       context.fill()
 
-      const armCount = 4
-      const puffsPerArm = 18
-      for (let arm = 0; arm < armCount; arm++) {
-        for (let puff = 0; puff < puffsPerArm; puff++) {
-          const progress = puff / (puffsPerArm - 1)
-          const radius = eyeRadius * 1.18 + (outerRadius * 0.96 - eyeRadius * 1.18) * progress
-          const angle = phase + arm * (Math.PI * 2 / armCount) + progress * Math.PI * 1.55
-          const puffX = x + Math.cos(angle) * radius
-          const puffY = y + Math.sin(angle) * radius
-          const puffSize = (6 + progress * 3 + cloudRandom(arm, puff, hurricane.category) * 5) *
-            pixelsPerUnit
-          const puffOpacity = 0.36 + hurricane.category * 0.025
-          const variant = cloudVariantForCell(arm + hurricane.category * 11, puff)
-          const puffPhase = angle + cloudRandom(arm, puff, hurricane.category + 5) * Math.PI * 2
-          drawCloudSprite(
-            context,
-            stormCloudSprites[variant]!,
-            puffX,
-            puffY,
-            puffSize,
-            puffSize * 0.58,
-            angle + Math.PI / 2,
-            puffOpacity,
-            cloudPuffScale(time, puffPhase, 0.045 + hurricane.category * 0.004),
-          )
-        }
-      }
-
-      const eyeGradient = context.createRadialGradient(x, y, 0, x, y, eyeRadius)
-      eyeGradient.addColorStop(0, 'rgba(151, 213, 218, 0.10)')
-      eyeGradient.addColorStop(1, 'rgba(151, 213, 218, 0.02)')
-      context.beginPath()
-      context.arc(x, y, eyeRadius, 0, Math.PI * 2)
-      context.fillStyle = eyeGradient
-      context.fill()
-
-      context.beginPath()
-      context.arc(x, y, outerRadius, 0, Math.PI * 2)
-      context.setLineDash([8, 10])
-      context.lineWidth = 2
-      context.strokeStyle = 'rgba(207, 235, 239, 0.3)'
-      context.stroke()
-      context.setLineDash([])
-
-      const wallMiddle = (hurricane.wallRadius + hurricane.outerRadius) * 0.5 * pixelsPerUnit
-      context.beginPath()
-      context.arc(x, y, wallMiddle, 0, Math.PI * 2)
-      context.lineWidth = Math.max(2, (hurricane.outerRadius - hurricane.wallRadius) * pixelsPerUnit)
-      context.strokeStyle = `rgba(25, 39, 59, ${0.12 + hurricane.category * 0.02})`
-      context.stroke()
-
-      context.beginPath()
-      context.arc(x, y, eyeRadius, 0, Math.PI * 2)
-      context.lineWidth = 2
-      context.strokeStyle = 'rgba(185, 225, 225, 0.45)'
-      context.stroke()
+      drawHurricane2D(context, {
+        x,
+        y,
+        eyeRadius,
+        wallRadius,
+        outerRadius,
+        pixelsPerUnit,
+        category: hurricane.category,
+        phase,
+        time,
+        sprites: stormCloudSprites,
+        drawSprite: drawCloudSprite,
+        cloudRandom,
+        variantForCell: cloudVariantForCell,
+        puffScale: cloudPuffScale,
+      })
 
       context.restore()
     }

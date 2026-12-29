@@ -250,6 +250,8 @@ export async function startOnlineGame2D(
   let previousOwnHealth: number | undefined
   const holdFire = createHoldFire(300)
   let hasPointer = false
+  let pointerPressed = false
+  let mouseEngagedUntil = 0
   let pointerX = 0
   let pointerY = 0
   let width = 0
@@ -289,7 +291,8 @@ export async function startOnlineGame2D(
 
   function getMovement(): MovementInput {
     let aimAngle: number | undefined
-    if (mode === 'mouse' && hasPointer) {
+    const mouseEngaged = pointerPressed || performance.now() < mouseEngagedUntil
+    if (mode === 'mouse' && hasPointer && mouseEngaged) {
       const targetX = camera.x + (pointerX - width / 2) / pixelsPerUnit
       const targetZ = camera.z + (pointerY - height / 2) / pixelsPerUnit
       const dx = targetX - camera.x
@@ -297,7 +300,9 @@ export async function startOnlineGame2D(
       if (Math.hypot(dx, dz) > 0.1) aimAngle = Math.atan2(-dx, -dz)
     }
     return {
-      forward: Number(keys.has('KeyW')) - Number(keys.has('KeyS')),
+      forward: mode === 'mouse'
+        ? Number(pointerPressed || performance.now() < mouseEngagedUntil)
+        : Number(keys.has('KeyW')) - Number(keys.has('KeyS')),
       turn: mode === 'keyboard' ? Number(keys.has('KeyA')) - Number(keys.has('KeyD')) : 0,
       aimAngle,
     }
@@ -352,18 +357,25 @@ export async function startOnlineGame2D(
   }, options)
   window.addEventListener('blur', () => {
     keys.clear()
+    pointerPressed = false
+    mouseEngagedUntil = 0
     holdFire.release()
   }, options)
-  canvas.addEventListener('pointermove', updatePointer, options)
+  canvas.addEventListener('pointermove', (event) => {
+    if (mode === 'mouse' && pointerPressed) updatePointer(event)
+  }, options)
   canvas.addEventListener('pointerdown', (event) => {
     updatePointer(event)
     if (mode === 'mouse' && event.button === 0) {
+      pointerPressed = true
+      mouseEngagedUntil = performance.now() + 350
       holdFire.press(performance.now())
       shoot()
     }
   }, options)
   window.addEventListener('pointerup', (event) => {
     if (event.button === 0) {
+      pointerPressed = false
       holdFire.release()
     }
   }, options)

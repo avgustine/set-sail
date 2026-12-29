@@ -41,6 +41,8 @@ nicknameError.setAttribute('role', 'status')
 controlsLabel.textContent = en.controlsLabel
 controlsLabel.htmlFor = 'controls'
 controlsSelect.id = 'controls'
+const mobileControlsDefault = window.matchMedia('(max-width: 600px), (pointer: coarse)').matches
+
 for (const [value, label] of [
   ['keyboard', en.onlineKeyboardOption],
   ['mouse', en.onlineMouseOption],
@@ -50,6 +52,7 @@ for (const [value, label] of [
   option.textContent = label
   controlsSelect.append(option)
 }
+controlsSelect.value = mobileControlsDefault ? 'mouse' : 'keyboard'
 playButton.type = 'button'
 playButton.textContent = en.play
 playButton.disabled = true

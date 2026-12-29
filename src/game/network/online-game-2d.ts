@@ -19,6 +19,8 @@ import { createHoldFire } from './hold-fire'
 import { drawCannonProjectile, projectileAlliance, type RenderProjectile } from './online-cannon-projectile-2d'
 import { createOnlineShipTrails2D } from './online-ship-trails-2d'
 import { createOnlineWeather2D } from './online-weather-2d'
+import { createOnlineWater2D } from './online-water-2d'
+import { shipWaveMotion } from './ocean-waves-2d'
 import {
   SHIP_DESTROYED_CODE, type OceanChest, type OceanImpact, type OceanLeaderboardEntry, type OceanLightningStrike,
   type OceanFleetUpgradeResult, type OceanPlayer, type OceanRoom,
@@ -127,7 +129,12 @@ export async function startOnlineGame2D(
 ): Promise<boolean> {
   const game = document.createElement('div')
   game.className = 'game'
+  const waterCanvas = document.createElement('canvas')
+  waterCanvas.className = 'water-canvas'
+  waterCanvas.setAttribute('aria-hidden', 'true')
+  const water = createOnlineWater2D(waterCanvas)
   const canvas = document.createElement('canvas')
+  canvas.className = 'game-canvas'
   canvas.setAttribute('aria-label', en.online2dCanvasLabel)
   canvas.style.touchAction = 'none'
   const contextOrNull = canvas.getContext('2d')
@@ -156,7 +163,7 @@ export async function startOnlineGame2D(
   exit.className = 'online-exit'
   exit.textContent = en.returnToMenu
   hud.append(playerName, score, diamonds, health, help, fireFeedback)
-  game.append(canvas, hud, coordinates, exit)
+  game.append(waterCanvas, canvas, hud, coordinates, exit)
   container.append(game)
 
   const leaderboardScore = { gold: 0 }
@@ -267,6 +274,7 @@ export async function startOnlineGame2D(
     ended = true
     cancelAnimationFrame(frameId)
     controller.abort()
+    water?.dispose()
     game.remove()
     void room.leave().catch((leaveError: unknown) => console.error('Failed to leave room:', leaveError))
     onFinish(error)
@@ -486,8 +494,14 @@ export async function startOnlineGame2D(
     }
 
     context.clearRect(0, 0, width, height)
-    context.fillStyle = waterPattern ?? '#0a5269'
-    context.fillRect(0, 0, width, height)
+    const islands = room.state?.islands
+    const waterRendered = water?.draw(
+      width, height, camera.x, camera.z, pixelsPerUnit, now, weather.roughnessAt, islands,
+    )
+    if (!waterRendered) {
+      context.fillStyle = waterPattern ?? '#0a5269'
+      context.fillRect(0, 0, width, height)
+    }
     if (worldSize > 0) {
       context.save()
       context.translate(width / 2 - camera.x * pixelsPerUnit, height / 2 - camera.z * pixelsPerUnit)
@@ -511,7 +525,6 @@ export async function startOnlineGame2D(
       context.stroke()
       context.restore()
     }
-    const islands = room.state?.islands
     if (islands) drawOnlineIslands(context, islands, camera, pixelsPerUnit, width, height, now, currentWind)
     const diamondsInWorld = room.state?.diamonds
     if (diamondsInWorld) {
@@ -569,8 +582,10 @@ export async function startOnlineGame2D(
       for (const [id, ship] of players) {
         const render = renderShips.get(id)
         if (render && !activeDestructionIds.has(id)) {
+          const wave = shipWaveMotion(render.x, render.z, now / 1000, weather.roughnessAt(render.x, render.z))
           drawOnlineShip2D(
-            context, id, ship, render, camera, pixelsPerUnit, width, height, id === room.sessionId,
+            context, id, ship, { x: render.x, z: render.z + wave.lift, angle: render.angle + wave.roll },
+            camera, pixelsPerUnit, width, height, id === room.sessionId,
             shotTracker.shotAt(id), now, currentWind,
           )
         }

@@ -1,4 +1,5 @@
 import { createOnlineWeatherSampler } from './online-weather-sampler.ts'
+import { seaRoughness } from './ocean-waves-2d.ts'
 import type { OceanLightningStrike, OceanWeather } from './ocean'
 import { getWindVector } from './wind.ts'
 
@@ -369,6 +370,9 @@ export function createOnlineWeather2D() {
     update,
     draw,
     lightningStrike,
+    roughnessAt: (x: number, z: number) => weather
+      ? seaRoughness(sampler.distributionAt(x, z), sampler.severityAt(x, z))
+      : 0,
     wind: () => weather ? { direction: weather.windDirection, speedMS: weather.windSpeedMS } : undefined,
   }
 }

@@ -12,8 +12,8 @@ interface TrailCamera {
 
 type TrailContext = Pick<
   CanvasRenderingContext2D,
-  'save' | 'restore' | 'translate' | 'rotate' | 'beginPath' | 'ellipse' | 'fill'
-> & Pick<CanvasRenderingContext2D, 'fillStyle' | 'globalAlpha'>
+  'save' | 'restore' | 'translate' | 'rotate' | 'beginPath' | 'moveTo' | 'quadraticCurveTo' | 'stroke'
+> & Pick<CanvasRenderingContext2D, 'strokeStyle' | 'lineWidth' | 'globalAlpha'>
 
 interface TrailParticle {
   x: number
@@ -26,6 +26,7 @@ interface TrailParticle {
   opacity: number
   startedAt: number
   lifetime: number
+  side: number
 }
 
 interface ShipTrack {
@@ -74,6 +75,7 @@ export function createOnlineShipTrails2D() {
           opacity: (side === 0 ? 0.42 : 0.65) * intensity,
           startedAt: now,
           lifetime: 2.2 * Math.sqrt(scale),
+          side,
         })
         if (particles.length > maximumParticles) particles.shift()
       }
@@ -97,6 +99,8 @@ export function createOnlineShipTrails2D() {
       if (distance > 10 * scale || speed < minimumSpeed) {
         previous.distance = 0
       } else {
+        const directionX = dx / distance
+        const directionZ = dz / distance
         const spacing = 0.7 * scale
         let remaining = spacing - previous.distance
         while (remaining <= distance) {
@@ -104,14 +108,31 @@ export function createOnlineShipTrails2D() {
           emit(
             previous.x + dx * fraction,
             previous.z + dz * fraction,
-            dx / distance,
-            dz / distance,
+            directionX,
+            directionZ,
             scale,
             speed,
           )
           remaining += spacing
         }
         previous.distance = spacing - (remaining - distance)
+        const bowX = width / 2 + (position.x + directionX * 1.8 * scale - camera.x) * pixelsPerUnit
+        const bowY = height / 2 + (position.z + directionZ * 1.8 * scale - camera.z) * pixelsPerUnit
+        const bowWidth = pixelsPerUnit * scale * 0.8
+        if (bowX > -bowWidth * 2 && bowX < width + bowWidth * 2 &&
+          bowY > -bowWidth * 2 && bowY < height + bowWidth * 2) {
+          context.save()
+          context.translate(bowX, bowY)
+          context.rotate(Math.atan2(-directionX, directionZ))
+          context.globalAlpha = Math.min(0.7, 0.25 + speed * 0.045)
+          context.strokeStyle = '#d5fff7'
+          context.lineWidth = Math.max(0.8, pixelsPerUnit * scale * 0.085)
+          context.beginPath()
+          context.moveTo(-bowWidth, -bowWidth * 0.2)
+          context.quadraticCurveTo(0, bowWidth * 0.65, bowWidth, -bowWidth * 0.2)
+          context.stroke()
+          context.restore()
+        }
       }
       previous.x = position.x
       previous.z = position.z
@@ -131,7 +152,6 @@ export function createOnlineShipTrails2D() {
       const growth = 1 + progress * 0.5
       const x = width / 2 + (particle.x + particle.driftX * age - camera.x) * pixelsPerUnit
       const y = height / 2 + (particle.z + particle.driftZ * age - camera.z) * pixelsPerUnit
-      const radius = Math.max(1, pixelsPerUnit * 0.1)
       if (x + particle.length * pixelsPerUnit < 0 || x - particle.length * pixelsPerUnit > width ||
           y + particle.length * pixelsPerUnit < 0 || y - particle.length * pixelsPerUnit > height) continue
 
@@ -139,11 +159,14 @@ export function createOnlineShipTrails2D() {
       context.translate(x, y)
       context.rotate(particle.angle)
       context.globalAlpha = particle.opacity * (1 - progress) ** 2
+      context.strokeStyle = particle.side === 0 ? '#b9f4ed' : '#e3fff8'
+      context.lineWidth = Math.max(0.8, pixelsPerUnit * particle.width * 0.3 * (1 - progress * 0.5))
       context.beginPath()
-      context.ellipse(0, 0, Math.max(radius, particle.width * pixelsPerUnit * growth),
-        Math.max(radius, particle.length * pixelsPerUnit * growth), 0, 0, Math.PI * 2)
-      context.fillStyle = 'rgba(218, 247, 244, 0.82)'
-      context.fill()
+      const waveWidth = particle.width * pixelsPerUnit * growth
+      const waveLength = particle.length * pixelsPerUnit * growth
+      context.moveTo(-waveWidth, -waveLength * 0.22)
+      context.quadraticCurveTo(0, waveLength * 0.4, waveWidth, -waveLength * 0.22)
+      context.stroke()
       context.restore()
     }
   }

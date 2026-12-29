@@ -6,7 +6,7 @@ import {
 
 const decorationCache = new WeakMap<OceanIsland, { signature: string, decorations: IslandDecoration[] }>()
 
-function drawLand(
+function traceLand(
   context: IslandDrawingContext, island: OceanIsland, x: number, y: number, pixelsPerUnit: number,
 ): void {
   context.beginPath()
@@ -16,8 +16,7 @@ function drawLand(
     if (index === 0) context.moveTo(pointX, pointY)
     else context.lineTo(pointX, pointY)
   }
-  context.closePath()
-  context.fill()
+    context.closePath()
 }
 
 export function drawOnlineIslands(
@@ -40,8 +39,9 @@ export function drawOnlineIslands(
     if (x + radius < 0 || x - radius > width || y + radius < 0 || y - radius > height) continue
 
     context.save()
+      traceLand(context, island, x, y, pixelsPerUnit)
     context.fillStyle = '#779650'
-    drawLand(context, island, x, y, pixelsPerUnit)
+      context.fill()
     context.clip()
     const beachWidth = islandBeachWidth(island.radius)
     context.lineJoin = 'round'

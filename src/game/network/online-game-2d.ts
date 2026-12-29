@@ -19,6 +19,7 @@ import { createHoldFire } from './hold-fire'
 import { drawCannonProjectile, projectileAlliance, type RenderProjectile } from './online-cannon-projectile-2d'
 import { createOnlineShipTrails2D } from './online-ship-trails-2d'
 import { createOnlineWeather2D } from './online-weather-2d'
+import { createResourceCollectionEffects, snapshotPositions } from './online-resource-effects-2d'
 import { createOnlineWater2D } from './online-water-2d'
 import { shipWaveMotion, smoothSeaValue } from './ocean-waves-2d'
 import {
@@ -146,11 +147,110 @@ export async function startOnlineGame2D(
   const playerName = document.createElement('p')
   playerName.textContent = nickname
   const score = document.createElement('p')
+  score.className = 'gold-counter'
+  const goldIcon = document.createElement('canvas')
+  goldIcon.className = 'gold-counter-icon'
+  goldIcon.width = 128
+  goldIcon.height = 128
+  goldIcon.setAttribute('aria-hidden', 'true')
+  const goldIconContext = goldIcon.getContext('2d')
+  if (goldIconContext) {
+    goldIconContext.setTransform(1, 0, 0, 1, 64, 64)
+    drawGoldCoin(goldIconContext, 0, 0, 54, 0, 0.42)
+  }
+  const goldValue = document.createElement('span')
+  goldValue.className = 'gold-counter-value'
+  score.append(goldIcon, goldValue)
+  score.classList.add('gold-panel')
   const health = document.createElement('p')
+  health.className = 'health-counter'
+  const healthIcon = document.createElement('canvas')
+  healthIcon.className = 'health-counter-icon'
+  healthIcon.width = 128
+  healthIcon.height = 128
+  healthIcon.setAttribute('aria-hidden', 'true')
+  const healthIconContext = healthIcon.getContext('2d')
+  if (healthIconContext) {
+    healthIconContext.setTransform(1, 0, 0, 1, 64, 64)
+    healthIconContext.save()
+    healthIconContext.scale(0.54, 0.54)
+
+    const traceHeart = () => {
+      healthIconContext.beginPath()
+      healthIconContext.moveTo(0, -28)
+      healthIconContext.bezierCurveTo(-9, -49, -29, -51, -43, -39)
+      healthIconContext.bezierCurveTo(-60, -24, -52, -7, -45, 9)
+      healthIconContext.bezierCurveTo(-34, 29, -10, 46, 0, 50)
+      healthIconContext.bezierCurveTo(10, 46, 34, 29, 45, 9)
+      healthIconContext.bezierCurveTo(52, -7, 60, -24, 43, -39)
+      healthIconContext.bezierCurveTo(29, -51, 9, -49, 0, -28)
+      healthIconContext.closePath()
+    }
+
+    healthIconContext.save()
+    healthIconContext.translate(0, 4)
+    traceHeart()
+    healthIconContext.fillStyle = '#a91f25'
+    healthIconContext.fill()
+    healthIconContext.restore()
+
+    traceHeart()
+    const heartFill = healthIconContext.createLinearGradient(-34, -48, 34, 48)
+    heartFill.addColorStop(0, '#ff9778')
+    heartFill.addColorStop(0.34, '#ff654c')
+    heartFill.addColorStop(0.72, '#ed3c32')
+    heartFill.addColorStop(1, '#c52a28')
+    healthIconContext.fillStyle = heartFill
+    healthIconContext.shadowColor = 'rgba(111, 20, 23, 0.38)'
+    healthIconContext.shadowBlur = 6
+    healthIconContext.fill()
+    healthIconContext.shadowBlur = 0
+    healthIconContext.strokeStyle = '#b92727'
+    healthIconContext.lineWidth = 2.5
+    healthIconContext.stroke()
+
+    healthIconContext.save()
+    traceHeart()
+    healthIconContext.clip()
+    healthIconContext.beginPath()
+    healthIconContext.moveTo(12, -43)
+    healthIconContext.bezierCurveTo(48, -40, 54, -8, 39, 15)
+    healthIconContext.bezierCurveTo(27, 33, 10, 45, 0, 50)
+    healthIconContext.lineTo(0, 29)
+    healthIconContext.bezierCurveTo(20, 15, 34, 0, 35, -17)
+    healthIconContext.bezierCurveTo(35, -29, 26, -38, 12, -43)
+    healthIconContext.closePath()
+    const heartBevel = healthIconContext.createLinearGradient(10, -20, 38, 40)
+    heartBevel.addColorStop(0, 'rgba(190, 31, 34, 0)')
+    heartBevel.addColorStop(1, 'rgba(111, 16, 23, 0.48)')
+    healthIconContext.fillStyle = heartBevel
+    healthIconContext.fill()
+    healthIconContext.restore()
+
+    healthIconContext.restore()
+  }
+  const healthValue = document.createElement('span')
+  healthValue.className = 'health-counter-value'
+  health.append(healthIcon, healthValue)
   const diamonds = document.createElement('p')
-  diamonds.className = 'diamond-count'
-  const help = document.createElement('p')
-  help.textContent = mode === 'keyboard' ? en.onlineKeyboardHelp : en.onlineMouseHelp
+  diamonds.className = 'diamond-counter'
+  const diamondIcon = document.createElement('canvas')
+  diamondIcon.className = 'diamond-counter-icon'
+  diamondIcon.width = 128
+  diamondIcon.height = 128
+  diamondIcon.setAttribute('aria-hidden', 'true')
+  const diamondIconContext = diamondIcon.getContext('2d')
+  if (diamondIconContext) {
+    diamondIconContext.setTransform(1, 0, 0, 1, 64, 64)
+    drawDiamond(diamondIconContext, 0, 0, 54, 0, 0.42)
+  }
+  const diamondValue = document.createElement('span')
+  diamondValue.className = 'diamond-counter-value'
+  diamonds.append(diamondIcon, diamondValue)
+  const resourceHud = document.createElement('div')
+  resourceHud.className = 'resource-hud'
+  resourceHud.append(health, score, diamonds)
+  const helpText = mode === 'keyboard' ? en.onlineKeyboardHelp : en.onlineMouseHelp
   const fireFeedback = document.createElement('p')
   fireFeedback.setAttribute('role', 'status')
   const debugMenu = import.meta.env.DEV
@@ -162,7 +262,8 @@ export async function startOnlineGame2D(
   exit.type = 'button'
   exit.className = 'online-exit'
   exit.textContent = en.returnToMenu
-  hud.append(playerName, score, diamonds, health, help, fireFeedback)
+  hud.append(playerName, fireFeedback)
+  game.append(resourceHud)
   game.append(waterCanvas, canvas, hud, coordinates, exit)
   container.append(game)
 
@@ -219,7 +320,9 @@ export async function startOnlineGame2D(
   const projectileInterpolator = createProjectileInterpolator()
   const camera: RenderShip = { x: 0, z: 0, angle: 0 }
   let currentWind: ShipWind | undefined
+  const resourceEffects = createResourceCollectionEffects()
   let smoothedSeaRoughness = 0
+  let fullFleetDiamondVisible = false
   const smoothedShipLift = new Map<string, number>()
   const smoothedShipRoll = new Map<string, number>()
 
@@ -444,7 +547,29 @@ export async function startOnlineGame2D(
       zoomTarget = own.stage === 0 ? 1.755 : own.stage === 1 ? 1.508 : 1.248
       zoomScale += (zoomTarget - zoomScale) * (1 - Math.exp(-4 * delta))
       pixelsPerUnit = basePixelsPerUnit * zoomScale
-      score.textContent = `${en.gold}: ${own.gold}`
+      {
+        const currentCoins = snapshotPositions(room.state?.coins)
+        let start = ownRender
+          ? {
+            x: width / 2 + (ownRender.x - camera.x) * pixelsPerUnit,
+            y: height / 2 + (ownRender.z - camera.z) * pixelsPerUnit
+          }
+          : { x: width / 2, y: height / 2 }
+        const iconRect = goldIcon.getBoundingClientRect()
+        const end = {
+          x: iconRect.left + iconRect.width * 0.5 - game.getBoundingClientRect().left,
+          y: iconRect.top + iconRect.height * 0.5 - game.getBoundingClientRect().top,
+        }
+        start = resourceEffects.collectedCoinStart(start, currentCoins)
+        const goldGained = resourceEffects.updateGold(now, own.gold, start, end)
+        if (goldGained > 0) {
+          goldValue.classList.remove('gold-counter-value-pulse')
+          void goldValue.offsetWidth
+          goldValue.classList.add('gold-counter-value-pulse')
+        }
+        goldValue.textContent = String(own.gold)
+        score.setAttribute('aria-label', `${en.gold}: ${own.gold}`)
+      }
       const fleetSettings = room.state.fleetSettings
       const ownMinions: FleetPanelMinion[] = fleetSettings
         ? [...players.values()].filter((ship) => ship.fleetId === room.sessionId && ship.minionLevel > 0)
@@ -454,10 +579,14 @@ export async function startOnlineGame2D(
           }))
         : []
       const ownMinionCount = ownMinions.length
-      diamonds.textContent = `Diamond: ${own.diamonds}`
-      diamonds.hidden = !own.diamonds && !(fleetSettings &&
-        own.stage === fleetSettings.maxMinionLevel - 1 && ownMinionCount >= fleetSettings.maxMinions)
-      health.textContent = `${en.health}: ${own.health} / ${own.maxHealth}`
+      const hasFullFleet = !!fleetSettings &&
+        own.stage === fleetSettings.maxMinionLevel - 1 && ownMinionCount >= fleetSettings.maxMinions
+      fullFleetDiamondVisible = hasFullFleet
+      diamondValue.textContent = String(own.diamonds)
+      diamonds.setAttribute('aria-label', `Diamond: ${own.diamonds}`)
+      diamonds.hidden = !hasFullFleet
+      healthValue.textContent = `${own.health} / ${own.maxHealth}`
+      health.setAttribute('aria-label', `${en.health}: ${own.health} / ${own.maxHealth}`)
       if (fleetSettings) {
         const finalStage = own.stage === fleetSettings.maxMinionLevel - 1
         const visible = finalStage
@@ -488,7 +617,41 @@ export async function startOnlineGame2D(
         `${en.coordinates}: X ${own.x.toFixed(1)} · Z ${own.z.toFixed(1)}` +
         (currentWind
           ? `\n${en.wind}: ${currentWind.direction === 'calm' ? en.calm : currentWind.direction.toUpperCase()} · ${currentWind.speedMS.toFixed(1)} m/s`
-          : '')
+          : '') +
+        `\n${helpText}`
+      const hudRect = hud.getBoundingClientRect()
+      const gameRect = game.getBoundingClientRect()
+      resourceHud.style.left = `${hudRect.left - gameRect.left}px`
+      resourceHud.style.top = `${hudRect.bottom - gameRect.top + 4}px`
+      if (hasFullFleet) {
+        const currentDiamonds = snapshotPositions(room.state?.diamonds)
+        let start = ownRender
+          ? {
+            x: width / 2 + (ownRender.x - camera.x) * pixelsPerUnit,
+            y: height / 2 + (ownRender.z - camera.z) * pixelsPerUnit
+          }
+          : { x: width / 2, y: height / 2 }
+        const diamondRect = diamonds.getBoundingClientRect()
+        const end = {
+          x: diamondRect.left + diamondRect.width * 0.5 - gameRect.left,
+          y: diamondRect.top + diamondRect.height * 0.5 - gameRect.top,
+        }
+        start = resourceEffects.collectedDiamondStart(start, currentDiamonds)
+        const shipPoint = ownRender
+          ? {
+            x: width / 2 + (ownRender.x - camera.x) * pixelsPerUnit,
+            y: height / 2 + (ownRender.z - camera.z) * pixelsPerUnit
+          }
+          : { x: width / 2, y: height / 2 }
+        const diamondGained = resourceEffects.updateDiamond(now, own.diamonds, start, end, shipPoint, true)
+        if (diamondGained > 0) {
+          diamondValue.classList.remove('diamond-counter-value-pulse')
+          void diamondValue.offsetWidth
+          diamondValue.classList.add('diamond-counter-value-pulse')
+        }
+      } else {
+        resourceEffects.updateDiamond(now, own.diamonds, { x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }, false)
+      }
       if (now >= nextHudUpdate) {
         leaderboardScore.gold = own.gold
         leaderboard.update(leaderboardPlayers.filter(({ id }) => id !== room.sessionId))
@@ -530,7 +693,8 @@ export async function startOnlineGame2D(
     }
     if (islands) drawOnlineIslands(context, islands, camera, pixelsPerUnit, width, height, now, currentWind)
     const diamondsInWorld = room.state?.diamonds
-    if (diamondsInWorld) {
+    resourceEffects.updatePositions(room.state?.coins, diamondsInWorld, fullFleetDiamondVisible)
+    if (diamondsInWorld && fullFleetDiamondVisible) {
       for (const diamond of diamondsInWorld.values()) {
         const x = width / 2 + (diamond.x - camera.x) * pixelsPerUnit
         const y = height / 2 + (diamond.z - camera.z) * pixelsPerUnit
@@ -550,6 +714,7 @@ export async function startOnlineGame2D(
         drawGoldCoin(context, x, y, pixelsPerUnit, now, coin.x * 1.7 + coin.z)
       }
     }
+    resourceEffects.draw(context, now, pixelsPerUnit)
     const chests = room.state?.chests
     if (chests) {
       for (const chest of chests.values()) {

@@ -2,9 +2,11 @@
   position: fixed;
   inset: 0;
   overflow: hidden;
+  --counter-icon-size: 6rem;
 }
 
-.game canvas {
+.game-canvas,
+.water-canvas {
   display: block;
   position: absolute;
   inset: 0;
@@ -86,6 +88,16 @@
 }
 
 @media (max-width: 600px) {
+  .gold-counter {
+    right: auto;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .game {
+    --counter-icon-size: 4.75rem;
+  }
+
   .hud {
     max-width: calc(100% - min(10rem, 38vw) - 3rem);
   }
@@ -272,6 +284,158 @@
 
 .hud p {
   margin: 0.25rem 0;
+}
+
+.resource-hud {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  pointer-events: none;
+}
+
+.resource-hud > .gold-counter {
+  margin-top: -50px;
+}
+
+.resource-hud > .diamond-counter {
+  margin-top: -49px;
+}
+
+@media (max-width: 600px) {
+  .resource-hud > .gold-counter {
+    margin-top: -39px;
+  }
+
+  .resource-hud > .diamond-counter {
+    margin-top: -38px;
+  }
+}
+
+.gold-counter {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  min-height: 0;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  pointer-events: none;
+}
+
+.gold-counter-icon {
+  display: inline-block;
+  position: static;
+  inset: auto;
+  width: var(--counter-icon-size);
+  height: var(--counter-icon-size);
+  flex: 0 0 var(--counter-icon-size);
+  border: 0;
+  border-radius: 50%;
+  filter: drop-shadow(0 0 0.32rem rgb(242 192 69 / 42%));
+}
+
+.gold-counter-value {
+  font-family: 'Singsong', Georgia, serif;
+  font-size: 1.8rem;
+  font-weight: 800;
+  line-height: 1;
+  display: inline-block;
+  min-width: 1.5rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  text-shadow:
+    0 0.08rem 0 #25170c,
+    0 0 0.38rem rgb(255 210 89 / 55%);
+}
+
+.gold-counter-value-pulse {
+  animation: gold-counter-pulse 420ms cubic-bezier(.2,.8,.2,1);
+}
+
+.health-counter {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  pointer-events: none;
+}
+
+.health-counter-icon {
+  display: inline-block;
+  width: var(--counter-icon-size);
+  height: var(--counter-icon-size);
+  flex: 0 0 var(--counter-icon-size);
+  filter: drop-shadow(0 0 0.32rem rgb(255 72 82 / 48%));
+}
+
+.health-counter-value {
+  font-family: 'Singsong', Georgia, serif;
+  font-size: 1.8rem;
+  font-weight: 800;
+  line-height: 1;
+  min-width: 1.5rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  color: #fff0f1;
+  text-shadow:
+    0 0.08rem 0 #4a1519,
+    0 0 0.38rem rgb(255 92 102 / 58%);
+}
+
+@keyframes gold-counter-pulse {
+  0% { transform: scale(1); color: #fff8d1; text-shadow: 0 0 0 transparent; }
+  35% { transform: scale(1.32); color: #ffd85a; text-shadow: 0 0 0.45rem rgb(255 208 74 / 85%); }
+  100% { transform: scale(1); color: inherit; text-shadow: 0 0 0 transparent; }
+}
+
+.diamond-counter-value-pulse {
+  animation: diamond-counter-pulse 460ms cubic-bezier(.2,.8,.2,1);
+}
+
+@keyframes diamond-counter-pulse {
+  0% { transform: scale(1); color: #efffff; text-shadow: 0 0 0 transparent; }
+  38% { transform: scale(1.34); color: #75efff; text-shadow: 0 0 0.5rem rgb(74 210 255 / 88%); }
+  100% { transform: scale(1); color: inherit; text-shadow: 0 0 0 transparent; }
+}
+
+.diamond-counter {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  pointer-events: none;
+}
+
+.diamond-counter-icon {
+  display: inline-block;
+  width: var(--counter-icon-size);
+  height: var(--counter-icon-size);
+  flex: 0 0 var(--counter-icon-size);
+}
+
+.diamond-counter-value {
+  font-family: 'Singsong', Georgia, serif;
+  font-size: 1.8rem;
+  font-weight: 800;
+  line-height: 1;
+  min-width: 1.5rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  color: #d8fbff;
+  text-shadow:
+    0 0.08rem 0 #132b38,
+    0 0 0.38rem rgb(99 222 255 / 55%);
 }
 
 .online-name {

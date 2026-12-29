@@ -1,3 +1,9 @@
+@font-face {
+  font-family: 'Singsong';
+  src: url('../assets/fonts/Singsong.otf') format('opentype');
+  font-display: swap;
+}
+
 :root {
   font-family: system-ui, sans-serif;
   color: #f5f8fa;

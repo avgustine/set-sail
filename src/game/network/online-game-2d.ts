@@ -20,7 +20,7 @@ import { drawCannonProjectile, projectileAlliance, type RenderProjectile } from 
 import { createOnlineShipTrails2D } from './online-ship-trails-2d'
 import { createOnlineWeather2D } from './online-weather-2d'
 import { createOnlineWater2D } from './online-water-2d'
-import { shipWaveMotion } from './ocean-waves-2d'
+import { shipWaveMotion, smoothSeaValue } from './ocean-waves-2d'
 import {
   SHIP_DESTROYED_CODE, type OceanChest, type OceanImpact, type OceanLeaderboardEntry, type OceanLightningStrike,
   type OceanFleetUpgradeResult, type OceanPlayer, type OceanRoom,
@@ -219,6 +219,9 @@ export async function startOnlineGame2D(
   const projectileInterpolator = createProjectileInterpolator()
   const camera: RenderShip = { x: 0, z: 0, angle: 0 }
   let currentWind: ShipWind | undefined
+  let smoothedSeaRoughness = 0
+  const smoothedShipLift = new Map<string, number>()
+  const smoothedShipRoll = new Map<string, number>()
 
   function resize(): void {
     const bounds = canvas.getBoundingClientRect()
@@ -582,9 +585,17 @@ export async function startOnlineGame2D(
       for (const [id, ship] of players) {
         const render = renderShips.get(id)
         if (render && !activeDestructionIds.has(id)) {
-          const wave = shipWaveMotion(render.x, render.z, now / 1000, weather.roughnessAt(render.x, render.z))
+          const targetRoughness = weather.roughnessAt(render.x, render.z)
+          smoothedSeaRoughness = smoothSeaValue(smoothedSeaRoughness, targetRoughness, delta, 2.4)
+          const wave = shipWaveMotion(render.x, render.z, now / 1000, smoothedSeaRoughness)
+          const lift = smoothedShipLift.get(id) ?? wave.lift
+          const roll = smoothedShipRoll.get(id) ?? wave.roll
+          const smoothedLift = smoothSeaValue(lift, wave.lift, delta, 5)
+          const smoothedRoll = smoothSeaValue(roll, wave.roll, delta, 5)
+          smoothedShipLift.set(id, smoothedLift)
+          smoothedShipRoll.set(id, smoothedRoll)
           drawOnlineShip2D(
-            context, id, ship, { x: render.x, z: render.z + wave.lift, angle: render.angle + wave.roll },
+            context, id, ship, { x: render.x, z: render.z + smoothedLift, angle: render.angle + smoothedRoll },
             camera, pixelsPerUnit, width, height, id === room.sessionId,
             shotTracker.shotAt(id), now, currentWind,
           )

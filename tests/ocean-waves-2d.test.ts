@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { seaRoughness, shipWaveMotion } from '../src/game/network/ocean-waves-2d.ts'
+import { seaRoughness, shipWaveMotion, smoothSeaValue } from '../src/game/network/ocean-waves-2d.ts'
 import { createOnlineWater2D } from '../src/game/network/online-water-2d.ts'
 
 test('sea roughness follows local weather and stays bounded', () => {
@@ -17,6 +17,23 @@ test('sea roughness follows local weather and stays bounded', () => {
   assert.equal(calmSea, 0)
   assert.ok(stormSea > calmSea)
   assert.equal(hurricaneSea, 1)
+})
+
+test('sea smoothing approaches the target without a direct jump', () => {
+    // Arrange
+    const from = 0
+    const target = 1
+
+    // Act
+    const first = smoothSeaValue(from, target, 0)
+    const smallStep = smoothSeaValue(0.9, target, 1 / 60)
+    let settled = 0.9
+    for (let frame = 0; frame < 180; frame++) settled = smoothSeaValue(settled, target, 1 / 60)
+
+    // Assert
+    assert.equal(first, 0)
+    assert.ok(smallStep > 0.9 && smallStep < 1)
+    assert.ok(settled > 0.99)
 })
 
 test('ship motion changes with position and time and grows in rough weather', () => {

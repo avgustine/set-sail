@@ -1,3 +1,9 @@
+export function smoothSeaValue(current: number, target: number, deltaSeconds: number, response = 3): number {
+    const safeDelta = Math.max(0, Math.min(deltaSeconds, 0.1))
+    const blend = 1 - Math.exp(-response * safeDelta)
+    return current + (target - current) * blend
+}
+
 export function seaRoughness(distribution: ReadonlyMap<string, number>, hurricaneSeverity: number): number {
   const overcast = distribution.get('overcast') ?? 0
   const rain = distribution.get('rain') ?? 0

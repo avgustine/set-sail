@@ -149,6 +149,7 @@ export function createOnlineWater2D(canvas: HTMLCanvasElement) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
   const weatherPixels = new Uint8Array(weatherGridSize * weatherGridSize)
+    const targetWeatherPixels = new Uint8Array(weatherGridSize * weatherGridSize)
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, weatherGridSize, weatherGridSize, 0,
     gl.LUMINANCE, gl.UNSIGNED_BYTE, weatherPixels)
   gl.uniform1i(gl.getUniformLocation(program, 'u_weather'), 0)
@@ -175,6 +176,7 @@ export function createOnlineWater2D(canvas: HTMLCanvasElement) {
   let coastWidth = 0
   let coastHeight = 0
   let nextWeatherUpdate = 0
+    let previousWeatherFrame = 0
 
   function draw(
     width: number, height: number, cameraX: number, cameraZ: number, scale: number, now: number,
@@ -197,7 +199,7 @@ export function createOnlineWater2D(canvas: HTMLCanvasElement) {
         for (let column = 0; column < weatherGridSize; column++) {
           const x = cameraX + (column / (weatherGridSize - 1) - 0.5) * width / scale
           const z = cameraZ + (row / (weatherGridSize - 1) - 0.5) * height / scale
-          weatherPixels[row * weatherGridSize + column] = Math.round(255 * roughnessAt(x, z))
+            targetWeatherPixels[row * weatherGridSize + column] = Math.round(255 * roughnessAt(x, z))
         }
       }
       gl!.activeTexture(gl!.TEXTURE0)
@@ -222,6 +224,18 @@ export function createOnlineWater2D(canvas: HTMLCanvasElement) {
         gl!.LUMINANCE, gl!.UNSIGNED_BYTE, coastPixels)
       nextWeatherUpdate = now + 150
     }
+      const weatherDelta = previousWeatherFrame === 0 ? 1 / 60
+          : Math.max(1 / 60, Math.min(0.1, (now - previousWeatherFrame) / 1000))
+      previousWeatherFrame = now
+      for (let index = 0; index < weatherPixels.length; index++) {
+          const target = targetWeatherPixels[index]!
+          weatherPixels[index] = Math.round(weatherPixels[index]! + (target - weatherPixels[index]!) *
+              (1 - Math.exp(-4 * weatherDelta)))
+      }
+      gl!.activeTexture(gl!.TEXTURE0)
+      gl!.bindTexture(gl!.TEXTURE_2D, texture)
+      gl!.texSubImage2D(gl!.TEXTURE_2D, 0, 0, 0, weatherGridSize, weatherGridSize,
+          gl!.LUMINANCE, gl!.UNSIGNED_BYTE, weatherPixels)
     gl!.viewport(0, 0, canvas.width, canvas.height)
     gl!.useProgram(program)
     gl!.activeTexture(gl!.TEXTURE0)

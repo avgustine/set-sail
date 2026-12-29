@@ -336,7 +336,6 @@ export async function startOnlineGame2D(
     ended = true
     cancelAnimationFrame(frameId)
     controller.abort()
-    water?.dispose()
     game.remove()
     void room.leave().catch((leaveError: unknown) => console.error('Failed to leave room:', leaveError))
     onFinish(error)
@@ -643,7 +642,7 @@ export async function startOnlineGame2D(
     context.clearRect(0, 0, width, height)
     const islands = room.state?.islands
     const waterRendered = water?.draw(
-      width, height, camera.x, camera.z, pixelsPerUnit, now, weather.roughnessAt, islands, currentWind,
+      width, height, camera.x, camera.z, pixelsPerUnit, now, islands,
     )
     if (!waterRendered) {
       context.fillStyle = waterPattern ?? '#0a5269'

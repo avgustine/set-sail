@@ -1,324 +1,290 @@
 import { createCoastalSampler } from './ocean-coast-2d.ts'
 import type { OceanIsland } from './ocean.ts'
-import { getWindVector } from './wind.ts'
 
-const weatherGridSize = 16
-const coastGridSize = 64
+const shallowDistance = 20
+const chunkSize = 64
+const chunkPadding = 2
+const WAVE_SLOPE = 0.75
+const WAVE_SPACING = 5
+const WAVE_WIDTH = 1.1
+const WAVE_OPACITY = 0.09
+const WAVE_BEND_AMPLITUDE = 1.4
+const WAVE_BEND_CYCLES = 2
+const WAVE_DRIFT_SPEED = 0.55
+const WAVE_TILE_WIDTH = WAVE_SPACING * 4
+const WAVE_PERIOD = 40
+const WAVE_RESOLUTION = 8
+const WAVE_CYCLE_MS = WAVE_TILE_WIDTH / WAVE_DRIFT_SPEED * 1000
+const WAVE_SHALLOWS_ATTENUATION = 0.35
 
-const vertexShaderSource = `
-attribute vec2 a_position;
-void main() {
-  gl_Position = vec4(a_position, 0.0, 1.0);
-}`
-
-const fragmentShaderSource = `
-#ifdef GL_FRAGMENT_PRECISION_HIGH
-precision highp float;
-#else
-precision mediump float;
-#endif
-const float WAVE_SCALE = 0.10;
-const float NORMAL_STRENGTH = 0.0225;
-const float SPEC_POWER = 24.0;
-const float SPEC_INTENSITY = 0.12;
-const float FOAM_THRESHOLD = 0.34;
-const float FOAM_SOFTNESS = 0.25;
-const float WIND_SPEED = 1.0;
-
-uniform vec2 u_resolution;
-uniform vec2 u_viewSize;
-uniform vec2 u_camera;
-uniform float u_pixelsPerUnit;
-uniform float u_time;
-uniform vec2 u_wind;
-uniform vec2 u_drift;
-uniform sampler2D u_weather;
-uniform sampler2D u_coast;
-uniform vec2 u_coastOrigin;
-uniform vec2 u_coastSpan;
-
-float randomCell(vec2 cell) {
-  vec3 p = fract(vec3(cell.xyx) * 0.13);
-  p += dot(p, p.yzx + 3.33);
-  return fract((p.x + p.y) * p.z);
+interface CoastIsland extends OceanIsland {
+  minX: number
+  maxX: number
+  minZ: number
+  maxZ: number
 }
-
-float noise(vec2 point) {
-  vec2 cell = floor(point);
-  vec2 fraction = fract(point);
-  vec2 blend = fraction * fraction * (3.0 - 2.0 * fraction);
-  return mix(mix(randomCell(cell), randomCell(cell + vec2(1.0, 0.0)), blend.x),
-    mix(randomCell(cell + vec2(0.0, 1.0)), randomCell(cell + vec2(1.0, 1.0)), blend.x), blend.y);
-}
-
-vec2 windDirection() {
-  float magnitude = length(u_wind);
-  return magnitude < 0.001 ? vec2(1.0, 0.0) : u_wind / magnitude;
-}
-
-float waterHeight(vec2 p, float t) {
-  vec2 wind = windDirection();
-  vec2 acrossWind = vec2(-wind.y, wind.x);
-  vec2 drift = u_drift * WIND_SPEED;
-  vec2 swell = p - drift * 0.045 - wind * t * 0.025;
-  float height = 0.32 * sin(dot(swell, wind) * 1.1 + t * 0.015)
-    + 0.20 * sin(dot(swell, wind * 0.85 + acrossWind * 0.35) * 1.7)
-    + 0.12 * sin(dot(swell, wind * 0.75 - acrossWind * 0.4) * 2.3);
-
-  mat2 rotation = mat2(0.764842, 0.644218, -0.644218, 0.764842);
-  vec2 point = p * 1.8;
-  vec2 shift = drift * 0.12 + wind * t * 0.15;
-  float amplitude = 0.18;
-  for (int i = 0; i < 4; i++) {
-    height += amplitude * (noise(point - shift * (1.0 + float(i) * 0.4)) - 0.5);
-    point = rotation * point * 1.65;
-    shift = rotation * shift;
-    amplitude *= 0.5;
-  }
-  return height;
-}
-
-void main() {
-  vec2 uv = gl_FragCoord.xy / u_resolution;
-  uv.y = 1.0 - uv.y;
-  vec2 weatherUV = (uv * 15.0 + 0.5) / 16.0;
-  float rough = texture2D(u_weather, weatherUV).r;
-  vec2 world = u_camera + (uv - 0.5) * u_viewSize / u_pixelsPerUnit;
-  vec2 coastPosition = (world - u_coastOrigin) / u_coastSpan;
-  vec2 coastUV = (coastPosition * 63.0 + 0.5) / 64.0;
-  float insideCoast = step(0.0, coastPosition.x) * step(coastPosition.x, 1.0)
-    * step(0.0, coastPosition.y) * step(coastPosition.y, 1.0);
-  float shallows = texture2D(u_coast, coastUV).r * insideCoast;
-  vec2 p = world * WAVE_SCALE;
-  float t = u_time;
-  float eps = 0.06;
-  float hC = waterHeight(p, t);
-  float hX = waterHeight(p + vec2(eps, 0.0), t);
-  float hY = waterHeight(p + vec2(0.0, eps), t);
-  vec2 gradient = vec2(hC - hX, hC - hY) * (1.0 + rough * 0.35);
-  vec3 normal = normalize(vec3(gradient, NORMAL_STRENGTH));
-  vec3 sunDir = normalize(vec3(-0.4, 0.6, 0.7));
-  vec3 viewDir = vec3(0.0, 0.0, 1.0);
-  float diffuse = max(dot(normal, sunDir), 0.0);
-  vec2 wind = windDirection();
-  vec2 acrossWind = vec2(-wind.y, wind.x);
-  vec2 rippleDirA = wind * 0.94 + acrossWind * 0.34;
-  vec2 rippleDirB = wind * 0.76 - acrossWind * 0.65;
-  vec2 drift = u_drift * WIND_SPEED;
-  float phaseA = dot(p - drift * 0.14 - wind * t * 0.08, rippleDirA) * 13.0;
-  float phaseB = dot(p - drift * 0.20 - wind * t * 0.12, rippleDirB) * 19.0;
-  vec2 detailSlope = rippleDirA * (0.05 * cos(phaseA)) + rippleDirB * (0.035 * cos(phaseB));
-  vec3 specularNormal = normalize(vec3(gradient - detailSlope * eps, NORMAL_STRENGTH));
-  vec3 halfVec = normalize(sunDir + viewDir);
-  float specular = pow(max(dot(specularNormal, halfVec), 0.0), SPEC_POWER);
-
-  vec3 deepWater = mix(vec3(7.0, 28.0, 40.0) / 255.0, vec3(0.025, 0.09, 0.14), rough);
-  vec3 midWater = mix(vec3(14.0, 59.0, 74.0) / 255.0, vec3(0.045, 0.17, 0.23), rough);
-  deepWater = mix(deepWater, vec3(0.07, 0.28, 0.31), shallows);
-  midWater = mix(midWater, vec3(0.12, 0.39, 0.40), shallows);
-  float body = clamp(0.35 + hC * 0.3 + diffuse * 0.4, 0.0, 1.0);
-  vec3 color = mix(deepWater, midWater, body);
-  color += vec3(0.70, 0.80, 0.78) * specular * SPEC_INTENSITY;
-  float slope = length(gradient) / eps;
-  float foam = smoothstep(FOAM_THRESHOLD, FOAM_THRESHOLD + FOAM_SOFTNESS, hC)
-    * smoothstep(0.32, 0.52, slope);
-  color = mix(color, vec3(0.45, 0.75, 0.78), foam * 0.3);
-  gl_FragColor = vec4(color, 1.0);
-}`
 
 export function createOnlineWater2D(canvas: HTMLCanvasElement) {
-  const gl = canvas.getContext('webgl', { alpha: false, antialias: false, depth: false })
-  if (!gl) return undefined
-  let contextLost = false
-  const onContextLost = () => { contextLost = true }
-  canvas.addEventListener('webglcontextlost', onContextLost)
+  const context = canvas.getContext('2d')
+  if (!context) return undefined
 
-  function compile(type: number, source: string): WebGLShader | undefined {
-    const shader = gl!.createShader(type)
-    if (!shader) return undefined
-    gl!.shaderSource(shader, source)
-    gl!.compileShader(shader)
-    if (!gl!.getShaderParameter(shader, gl!.COMPILE_STATUS)) {
-      console.error('Unable to compile ocean shader:', gl!.getShaderInfoLog(shader))
-      gl!.deleteShader(shader)
-      return undefined
-    }
-    return shader
+  const waveTile = canvas.ownerDocument.createElement('canvas')
+  waveTile.width = WAVE_TILE_WIDTH * WAVE_RESOLUTION
+  waveTile.height = WAVE_PERIOD * WAVE_RESOLUTION
+  const waveContext = waveTile.getContext('2d')
+  if (!waveContext) {
+    console.error('Unable to create water wave tile')
+    return undefined
   }
-
-  const vertex = compile(gl.VERTEX_SHADER, vertexShaderSource)
-  const fragment = compile(gl.FRAGMENT_SHADER, fragmentShaderSource)
-  if (!vertex || !fragment) return undefined
-  const program = gl.createProgram()
-  const buffer = gl.createBuffer()
-  const texture = gl.createTexture()
-  const coastTexture = gl.createTexture()
-  if (!program || !buffer || !texture || !coastTexture) return undefined
-  gl.attachShader(program, vertex)
-  gl.attachShader(program, fragment)
-  gl.linkProgram(program)
-  gl.deleteShader(vertex)
-  gl.deleteShader(fragment)
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-    console.error('Unable to link ocean shader:', gl.getProgramInfoLog(program))
-    gl.deleteProgram(program)
-    gl.deleteBuffer(buffer)
-    gl.deleteTexture(texture)
-    gl.deleteTexture(coastTexture)
+  waveContext.scale(WAVE_RESOLUTION, WAVE_RESOLUTION)
+  waveContext.lineJoin = 'round'
+  waveContext.beginPath()
+  for (let wave = -20; wave <= 6; wave++) {
+    for (let step = -4; step <= WAVE_PERIOD * 2 + 4; step++) {
+      const z = step * 0.5
+      const x = wave * WAVE_SPACING + z * WAVE_SLOPE +
+        WAVE_BEND_AMPLITUDE * Math.sin(z * 2 * Math.PI * WAVE_BEND_CYCLES / WAVE_PERIOD)
+      if (step === -4) waveContext.moveTo(x, z)
+      else waveContext.lineTo(x, z)
+    }
+  }
+  for (const [width, opacity] of [[WAVE_WIDTH + 0.55, 0.2], [WAVE_WIDTH + 0.3, 0.3], [WAVE_WIDTH, 0.5]] as const) {
+    waveContext.lineWidth = width
+    waveContext.strokeStyle = `rgba(147, 211, 207, ${WAVE_OPACITY * opacity})`
+    waveContext.stroke()
+  }
+  const wavePattern = context.createPattern(waveTile, 'repeat')
+  if (!wavePattern) {
+    console.error('Unable to create water wave pattern')
     return undefined
   }
 
-  gl.useProgram(program)
-  gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW)
-  const position = gl.getAttribLocation(program, 'a_position')
-  gl.enableVertexAttribArray(position)
-  gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0)
-  gl.activeTexture(gl.TEXTURE0)
-  gl.bindTexture(gl.TEXTURE_2D, texture)
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
-  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
-  const weatherPixels = new Uint8Array(weatherGridSize * weatherGridSize)
-    const targetWeatherPixels = new Uint8Array(weatherGridSize * weatherGridSize)
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, weatherGridSize, weatherGridSize, 0,
-    gl.LUMINANCE, gl.UNSIGNED_BYTE, weatherPixels)
-  gl.uniform1i(gl.getUniformLocation(program, 'u_weather'), 0)
-  gl.activeTexture(gl.TEXTURE1)
-  gl.bindTexture(gl.TEXTURE_2D, coastTexture)
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
-  const coastPixels = new Uint8Array(coastGridSize * coastGridSize)
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, coastGridSize, coastGridSize, 0,
-    gl.LUMINANCE, gl.UNSIGNED_BYTE, coastPixels)
-  gl.uniform1i(gl.getUniformLocation(program, 'u_coast'), 1)
-  const coast = createCoastalSampler()
-  const resolution = gl.getUniformLocation(program, 'u_resolution')
-  const viewSize = gl.getUniformLocation(program, 'u_viewSize')
-  const camera = gl.getUniformLocation(program, 'u_camera')
-  const pixelsPerUnit = gl.getUniformLocation(program, 'u_pixelsPerUnit')
-  const time = gl.getUniformLocation(program, 'u_time')
-  const wind = gl.getUniformLocation(program, 'u_wind')
-  const drift = gl.getUniformLocation(program, 'u_drift')
-  const coastOrigin = gl.getUniformLocation(program, 'u_coastOrigin')
-  const coastSpan = gl.getUniformLocation(program, 'u_coastSpan')
-  let coastX = 0
-  let coastZ = 0
-  let coastWidth = 0
-  let coastHeight = 0
-  let nextWeatherUpdate = 0
-    let previousWeatherFrame = 0
-  let driftX = 0
-  let driftZ = 0
-  let previousWindFrame: number | undefined
-  let animationStartedAt: number | undefined
-  let animationTime = 0
-  let nextAnimationDebug = 0
+  const waveLayer = canvas.ownerDocument.createElement('canvas')
+  const waveLayerContext = waveLayer.getContext('2d')
+  if (!waveLayerContext) {
+    console.error('Unable to create water wave layer')
+    return undefined
+  }
+
+  const chunks = new Map<string, HTMLCanvasElement>()
+  const waveMasks = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>()
+  let islandSignature = ''
+  let coastIslands: CoastIsland[] = []
+
+  function updateIslands(islands?: ReadonlyMap<string, OceanIsland>): void {
+    const snapshot = Array.from(islands?.values() ?? [], (island) => ({
+      x: island.x,
+      z: island.z,
+      radius: island.radius,
+      points: Array.from(island.points ?? [], ({ x, z }) => ({ x, z })),
+    })).filter((island) => Number.isFinite(island.x) && Number.isFinite(island.z) &&
+      Number.isFinite(island.radius) && island.radius > 0 && island.points.length >= 3 &&
+      island.points.every((point) => Number.isFinite(point.x) && Number.isFinite(point.z)))
+    const signature = JSON.stringify(snapshot.map(({ x, z, points }) => JSON.stringify([x, z, points])).sort())
+    if (signature === islandSignature) return
+    islandSignature = signature
+    coastIslands = snapshot.map((island) => {
+      const xs = island.points.map((point) => island.x + point.x)
+      const zs = island.points.map((point) => island.z + point.z)
+      return {
+        ...island,
+        minX: Math.min(...xs), maxX: Math.max(...xs),
+        minZ: Math.min(...zs), maxZ: Math.max(...zs),
+      }
+    })
+    chunks.clear()
+  }
+
+  function traceIsland(target: CanvasRenderingContext2D, island: CoastIsland, offsetX = 0, offsetZ = 0): void {
+    target.beginPath()
+    for (const [index, point] of island.points.entries()) {
+      const x = island.x + point.x - offsetX
+      const z = island.z + point.z - offsetZ
+      if (index === 0) target.moveTo(x, z)
+      else target.lineTo(x, z)
+    }
+    target.closePath()
+  }
+
+  function intersects(island: CoastIsland, left: number, top: number, right: number, bottom: number, margin: number) {
+    return island.maxX + margin >= left && island.minX - margin <= right &&
+      island.maxZ + margin >= top && island.minZ - margin <= bottom
+  }
+
+  function coastChunk(column: number, row: number): HTMLCanvasElement {
+    const key = `${column},${row}`
+    const cached = chunks.get(key)
+    if (cached) return cached
+    const tile = canvas.ownerDocument.createElement('canvas')
+    const tileSize = chunkSize + chunkPadding * 2
+    tile.width = tileSize
+    tile.height = tileSize
+    const tileContext = tile.getContext('2d')
+    if (!tileContext) throw new Error('Unable to create water depth tile')
+    const image = tileContext.createImageData(tileSize, tileSize)
+    const left = column * chunkSize
+    const top = row * chunkSize
+    const coast = createCoastalSampler()
+    coast.update(coastIslands.filter((island) =>
+      intersects(island, left, top, left + chunkSize, top + chunkSize, shallowDistance + chunkPadding)))
+    for (let z = 0; z < tileSize; z++) {
+      for (let x = 0; x < tileSize; x++) {
+        const proximity = coast.sample(left + x + 0.5 - chunkPadding, top + z + 0.5 - chunkPadding)
+        if (proximity <= 0) continue
+        const index = (z * tileSize + x) * 4
+        const outer = Math.min(1, proximity / 0.12)
+        const near = Math.max(0, Math.min(1, (proximity - 0.50) / 0.30))
+        const blend = near * near * (3 - 2 * near)
+        image.data[index] = 32 + 18 * blend
+        image.data[index + 1] = 109 + 29 * blend
+        image.data[index + 2] = 120 + 21 * blend
+        image.data[index + 3] = 255 * outer * outer * (3 - 2 * outer)
+      }
+    }
+    tileContext.putImageData(image, 0, 0)
+    tileContext.globalCompositeOperation = 'destination-out'
+    tileContext.fillStyle = '#000'
+    for (const island of coastIslands) {
+      if (!intersects(island, left, top, left + chunkSize, top + chunkSize, chunkPadding)) continue
+      traceIsland(tileContext, island, left - chunkPadding, top - chunkPadding)
+      tileContext.fill()
+    }
+    chunks.set(key, tile)
+    return tile
+  }
+
+  function waveMask(tile: HTMLCanvasElement): HTMLCanvasElement {
+    const cached = waveMasks.get(tile)
+    if (cached) return cached
+    const source = tile.getContext('2d')
+    if (!source) throw new Error('Unable to read water depth tile')
+    const mask = canvas.ownerDocument.createElement('canvas')
+    mask.width = tile.width
+    mask.height = tile.height
+    const maskContext = mask.getContext('2d')
+    if (!maskContext) throw new Error('Unable to create water wave mask')
+    const depth = source.getImageData(0, 0, tile.width, tile.height)
+    const image = maskContext.createImageData(tile.width, tile.height)
+    for (let index = 0; index < depth.data.length; index += 4) {
+      // The depth tile's red channel encodes its light-shallows blend.
+      const shallowness = Math.max(0, Math.min(1, (depth.data[index]! - 32) / 18))
+      image.data[index + 3] = depth.data[index + 3]! * shallowness
+    }
+    maskContext.putImageData(image, 0, 0)
+    waveMasks.set(tile, mask)
+    return mask
+  }
+
+  function drawChunk(
+    target: CanvasRenderingContext2D, tile: HTMLCanvasElement, x: number, z: number,
+    scaleX: number, scaleY: number, offsetX: number, offsetY: number,
+  ): void {
+    // Adjacent chunks share integer pixel edges while sampling their padded borders.
+    const left = Math.round(x * scaleX + offsetX)
+    const top = Math.round(z * scaleY + offsetY)
+    const right = Math.round((x + chunkSize) * scaleX + offsetX)
+    const bottom = Math.round((z + chunkSize) * scaleY + offsetY)
+    target.save()
+    target.setTransform(1, 0, 0, 1, 0, 0)
+    target.beginPath()
+    target.rect(left, top, right - left, bottom - top)
+    target.clip()
+    target.setTransform(scaleX, 0, 0, scaleY, offsetX, offsetY)
+    target.drawImage(tile, x - chunkPadding, z - chunkPadding)
+    target.restore()
+  }
 
   function draw(
     width: number, height: number, cameraX: number, cameraZ: number, scale: number, now: number,
-    roughnessAt: (x: number, z: number) => number,
     islands?: ReadonlyMap<string, OceanIsland>,
-    currentWind?: { direction: string, speedMS: number },
   ): boolean {
-    if (contextLost || gl!.isContextLost() || width <= 0 || height <= 0 || scale <= 0) return false
+    if (width <= 0 || height <= 0 || scale <= 0) return false
     const pixelWidth = Math.max(1, Math.round(width))
     const pixelHeight = Math.max(1, Math.round(height))
     if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
       canvas.width = pixelWidth
       canvas.height = pixelHeight
     }
-    const worldWidth = width / scale
-    const worldHeight = height / scale
-    const outsideCoastGrid = cameraX - worldWidth / 2 < coastX || cameraZ - worldHeight / 2 < coastZ ||
-      cameraX + worldWidth / 2 > coastX + coastWidth || cameraZ + worldHeight / 2 > coastZ + coastHeight
-    if (now >= nextWeatherUpdate || outsideCoastGrid) {
-      for (let row = 0; row < weatherGridSize; row++) {
-        for (let column = 0; column < weatherGridSize; column++) {
-          const x = cameraX + (column / (weatherGridSize - 1) - 0.5) * width / scale
-          const z = cameraZ + (row / (weatherGridSize - 1) - 0.5) * height / scale
-            targetWeatherPixels[row * weatherGridSize + column] = Math.round(255 * roughnessAt(x, z))
-        }
-      }
-      gl!.activeTexture(gl!.TEXTURE0)
-      gl!.bindTexture(gl!.TEXTURE_2D, texture)
-      gl!.texSubImage2D(gl!.TEXTURE_2D, 0, 0, 0, weatherGridSize, weatherGridSize,
-        gl!.LUMINANCE, gl!.UNSIGNED_BYTE, weatherPixels)
-      coast.update(islands?.values() ?? [])
-      coastWidth = worldWidth * 1.2
-      coastHeight = worldHeight * 1.2
-      coastX = cameraX - coastWidth / 2
-      coastZ = cameraZ - coastHeight / 2
-      for (let row = 0; row < coastGridSize; row++) {
-        for (let column = 0; column < coastGridSize; column++) {
-          const x = coastX + column / (coastGridSize - 1) * coastWidth
-          const z = coastZ + row / (coastGridSize - 1) * coastHeight
-          coastPixels[row * coastGridSize + column] = Math.round(255 * coast.sample(x, z))
-        }
-      }
-      gl!.activeTexture(gl!.TEXTURE1)
-      gl!.bindTexture(gl!.TEXTURE_2D, coastTexture)
-      gl!.texSubImage2D(gl!.TEXTURE_2D, 0, 0, 0, coastGridSize, coastGridSize,
-        gl!.LUMINANCE, gl!.UNSIGNED_BYTE, coastPixels)
-      nextWeatherUpdate = now + 150
+    if (waveLayer.width !== pixelWidth || waveLayer.height !== pixelHeight) {
+      waveLayer.width = pixelWidth
+      waveLayer.height = pixelHeight
     }
-      const weatherDelta = previousWeatherFrame === 0 ? 1 / 60
-          : Math.max(1 / 60, Math.min(0.1, (now - previousWeatherFrame) / 1000))
-      previousWeatherFrame = now
-      for (let index = 0; index < weatherPixels.length; index++) {
-          const target = targetWeatherPixels[index]!
-          weatherPixels[index] = Math.round(weatherPixels[index]! + (target - weatherPixels[index]!) *
-              (1 - Math.exp(-4 * weatherDelta)))
+    updateIslands(islands)
+
+    const left = cameraX - width / (2 * scale)
+    const right = cameraX + width / (2 * scale)
+    const top = cameraZ - height / (2 * scale)
+    const bottom = cameraZ + height / (2 * scale)
+    const firstColumn = Math.floor(left / chunkSize)
+    const lastColumn = Math.floor(right / chunkSize)
+    const firstRow = Math.floor(top / chunkSize)
+    const lastRow = Math.floor(bottom / chunkSize)
+    const scaleX = scale * pixelWidth / width
+    const scaleY = scale * pixelHeight / height
+    const offsetX = (width / 2 - cameraX * scale) * pixelWidth / width
+    const offsetY = (height / 2 - cameraZ * scale) * pixelHeight / height
+    context!.setTransform(1, 0, 0, 1, 0, 0)
+    context!.globalCompositeOperation = 'source-over'
+    context!.fillStyle = '#164d60'
+    context!.fillRect(0, 0, pixelWidth, pixelHeight)
+    context!.setTransform(scaleX, 0, 0, scaleY, offsetX, offsetY)
+    context!.imageSmoothingEnabled = true
+    const previousSmoothingQuality = context!.imageSmoothingQuality
+    context!.imageSmoothingQuality = 'high'
+    const visibleChunks: { tile: HTMLCanvasElement, x: number, z: number }[] = []
+    for (let row = firstRow; row <= lastRow; row++) {
+      for (let column = firstColumn; column <= lastColumn; column++) {
+        const x = column * chunkSize
+        const z = row * chunkSize
+        if (!coastIslands.some((island) =>
+          intersects(island, x, z, x + chunkSize, z + chunkSize, shallowDistance + chunkPadding))) {
+          continue
+        }
+        const tile = coastChunk(column, row)
+        visibleChunks.push({ tile, x, z })
+        drawChunk(context!, tile, x, z, scaleX, scaleY, offsetX, offsetY)
       }
-      gl!.activeTexture(gl!.TEXTURE0)
-      gl!.bindTexture(gl!.TEXTURE_2D, texture)
-      gl!.texSubImage2D(gl!.TEXTURE_2D, 0, 0, 0, weatherGridSize, weatherGridSize,
-          gl!.LUMINANCE, gl!.UNSIGNED_BYTE, weatherPixels)
-    gl!.viewport(0, 0, canvas.width, canvas.height)
-    gl!.useProgram(program)
-    gl!.activeTexture(gl!.TEXTURE0)
-    gl!.bindTexture(gl!.TEXTURE_2D, texture)
-    gl!.activeTexture(gl!.TEXTURE1)
-    gl!.bindTexture(gl!.TEXTURE_2D, coastTexture)
-    gl!.uniform2f(resolution, canvas.width, canvas.height)
-    gl!.uniform2f(viewSize, width, height)
-    gl!.uniform2f(camera, cameraX, cameraZ)
-    gl!.uniform2f(coastOrigin, coastX, coastZ)
-    gl!.uniform2f(coastSpan, coastWidth, coastHeight)
-    gl!.uniform1f(pixelsPerUnit, scale)
-    animationStartedAt ??= now
-    animationTime = Math.max(animationTime, (now - animationStartedAt) / 1000)
-    gl!.uniform1f(time, animationTime)
-    if (import.meta.env?.DEV && animationTime >= nextAnimationDebug) {
-      console.debug('[water] animation time:', animationTime.toFixed(2), 's')
-      nextAnimationDebug = animationTime + 10
     }
-    const [windX, windZ] = getWindVector(currentWind?.direction ?? 'calm')
-    const hasWind = windX !== 0 || windZ !== 0
-    const directionX = hasWind ? windX : 1
-    const directionZ = hasWind ? windZ : 0
-    const elapsed = previousWindFrame === undefined ? 0 : Math.max(0, Math.min(0.1, (now - previousWindFrame) / 1000))
-    previousWindFrame = now
-    const speed = 0.12 + Math.max(0, Math.min(1, (currentWind?.speedMS ?? 0) / 12)) * 0.3
-    driftX += directionX * speed * elapsed
-    driftZ += directionZ * speed * elapsed
-    gl!.uniform2f(wind, directionX, directionZ)
-    gl!.uniform2f(drift, driftX, driftZ)
-    gl!.drawArrays(gl!.TRIANGLE_STRIP, 0, 4)
+    context!.imageSmoothingQuality = previousSmoothingQuality
+
+    const drift = (now % WAVE_CYCLE_MS) / 1000 * WAVE_DRIFT_SPEED
+    wavePattern!.setTransform({ a: 1 / WAVE_RESOLUTION, d: 1 / WAVE_RESOLUTION, e: drift })
+    waveLayerContext!.setTransform(1, 0, 0, 1, 0, 0)
+    waveLayerContext!.clearRect(0, 0, pixelWidth, pixelHeight)
+    waveLayerContext!.setTransform(scaleX, 0, 0, scaleY, offsetX, offsetY)
+    waveLayerContext!.fillStyle = wavePattern!
+    waveLayerContext!.fillRect(left, top, right - left, bottom - top)
+    waveLayerContext!.globalCompositeOperation = 'destination-out'
+    waveLayerContext!.globalAlpha = WAVE_SHALLOWS_ATTENUATION
+    waveLayerContext!.imageSmoothingEnabled = true
+    waveLayerContext!.imageSmoothingQuality = 'high'
+    for (const { tile, x, z } of visibleChunks) {
+      drawChunk(waveLayerContext!, waveMask(tile), x, z, scaleX, scaleY, offsetX, offsetY)
+    }
+    waveLayerContext!.globalAlpha = 1
+    waveLayerContext!.globalCompositeOperation = 'source-over'
+    context!.save()
+    context!.setTransform(1, 0, 0, 1, 0, 0)
+    context!.drawImage(waveLayer, 0, 0)
+    context!.restore()
+
+    const visibleIslands = coastIslands.filter((island) => intersects(island, left, top, right, bottom, 1))
+    context!.lineWidth = 0.9
+    context!.lineJoin = 'round'
+    context!.strokeStyle = '#a4d8cf'
+    for (const island of visibleIslands) {
+      traceIsland(context!, island)
+      context!.stroke()
+    }
+    context!.globalCompositeOperation = 'destination-out'
+    context!.fillStyle = '#000'
+    for (const island of visibleIslands) {
+      traceIsland(context!, island)
+      context!.fill()
+    }
+    context!.globalCompositeOperation = 'source-over'
     return true
   }
 
-  function dispose(): void {
-    canvas.removeEventListener('webglcontextlost', onContextLost)
-    gl!.deleteTexture(texture)
-    gl!.deleteTexture(coastTexture)
-    gl!.deleteBuffer(buffer)
-    gl!.deleteProgram(program)
-  }
-
-  return { draw, dispose }
+  return { draw }
 }

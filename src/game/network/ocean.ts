@@ -64,6 +64,11 @@ export interface OceanDiamond {
   z: number
 }
 
+export interface OceanRumBottle {
+  x: number
+  z: number
+}
+
 export interface OceanChest {
   x: number
   z: number
@@ -129,6 +134,7 @@ interface OceanState {
   players: Map<string, OceanPlayer>
   coins: Map<string, OceanCoin>
   diamonds: Map<string, OceanDiamond>
+  rumBottles: Map<string, OceanRumBottle>
   chests: Map<string, OceanChest>
   icebergs: Map<string, OceanIceberg>
   projectiles: Map<string, OceanProjectile>

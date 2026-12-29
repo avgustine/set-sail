@@ -167,7 +167,8 @@
   52% { transform: scale(1.08); color: #ffd2cb; }
 }
 
-.health-counter-damage {
+.health-counter-damage,
+.health-counter-heal {
   position: absolute;
   top: -0.75rem;
   left: calc(var(--counter-icon-size) + 0.35rem);
@@ -180,7 +181,13 @@
   text-shadow: 0 0 0.42rem rgb(255 63 58 / 78%), 0 0.08rem 0 #461416;
 }
 
-.health-counter-damage-active {
+.health-counter-heal {
+  color: #baffb5;
+  text-shadow: 0 0 0.42rem rgb(86 232 122 / 78%), 0 0.08rem 0 #174621;
+}
+
+.health-counter-damage-active,
+.health-counter-heal-active {
   animation: health-damage-float 760ms ease-out;
 }
 

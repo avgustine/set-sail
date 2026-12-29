@@ -19,13 +19,26 @@ export type ShipDrawingContext = Pick<
   | 'save' | 'restore' | 'translate' | 'rotate' | 'scale' | 'beginPath' | 'moveTo' | 'lineTo'
   | 'quadraticCurveTo' | 'closePath' | 'ellipse' | 'arc' | 'fill' | 'stroke' | 'fillRect'
   | 'strokeRect' | 'fillText' | 'setLineDash' | 'globalAlpha' | 'lineWidth' | 'fillStyle'
-  | 'strokeStyle' | 'textAlign' | 'font'
+  | 'strokeStyle' | 'lineJoin' | 'textAlign' | 'font'
 >
 
 export type ShipVisualState = Pick<OceanPlayer, 'stage' | 'scale'> &
   Partial<Pick<OceanPlayer, 'name' | 'health' | 'maxHealth' | 'burning' | 'frozen'>>
 
 const shotEffectDuration = 700
+// Light travels from the upper left toward the lower right.
+const SHADOW_LIGHT_DIRECTION = { x: Math.SQRT1_2, z: Math.SQRT1_2 }
+const SHADOW_DISTANCE = 0.55
+
+function traceHull(context: ShipDrawingContext): void {
+  context.beginPath()
+  context.moveTo(0, -2.35)
+  context.lineTo(0.9, -1.05)
+  context.lineTo(0.76, 1.15)
+  context.quadraticCurveTo(0, 2.15, -0.76, 1.15)
+  context.lineTo(-0.9, -1.05)
+  context.closePath()
+}
 
 export function getSailTrim(heading: number, wind: ShipWind | undefined) {
   const [windX, windZ] = getWindVector(wind?.direction ?? 'calm')
@@ -91,25 +104,30 @@ export function drawOnlineShip2D(
 
   context.save()
   context.globalAlpha *= opacity
+  context.translate(
+    x + SHADOW_LIGHT_DIRECTION.x * SHADOW_DISTANCE * size,
+    y + SHADOW_LIGHT_DIRECTION.z * SHADOW_DISTANCE * size,
+  )
+  context.rotate(-render.angle)
+  context.scale(size, size)
+  traceHull(context)
+  context.lineJoin = 'round'
+  for (const [lineWidth, alpha] of [[0.5, 0.02], [0.32, 0.035], [0.16, 0.05]] as const) {
+    context.lineWidth = lineWidth
+    context.strokeStyle = `rgba(0, 18, 30, ${alpha})`
+    context.stroke()
+  }
+  context.fillStyle = 'rgba(0, 18, 30, 0.4)'
+  context.fill()
+  context.restore()
+
+  context.save()
+  context.globalAlpha *= opacity
   context.translate(x, y)
   context.rotate(-render.angle)
   context.scale(size, size)
 
-  context.save()
-  context.translate(0, 0.16)
-  context.beginPath()
-  context.ellipse(0, 0, 0.95, 2.34, 0, 0, Math.PI * 2)
-  context.fillStyle = 'rgba(0, 18, 30, 0.35)'
-  context.fill()
-  context.restore()
-
-  context.beginPath()
-  context.moveTo(0, -2.35)
-  context.lineTo(0.9, -1.05)
-  context.lineTo(0.76, 1.15)
-  context.quadraticCurveTo(0, 2.15, -0.76, 1.15)
-  context.lineTo(-0.9, -1.05)
-  context.closePath()
+  traceHull(context)
   context.fillStyle = isBot ? '#b96745' : '#287e86'
   context.fill()
   context.lineWidth = 0.15

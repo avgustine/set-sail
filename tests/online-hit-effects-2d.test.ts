@@ -12,6 +12,7 @@ class RecordingContext implements HitContext {
   fillStyle: CanvasRenderingContext2D['fillStyle'] = ''
   strokeStyle: CanvasRenderingContext2D['strokeStyle'] = ''
   lineWidth = 1
+  lineJoin: CanvasRenderingContext2D['lineJoin'] = 'miter'
   globalAlpha = 1
   textAlign: CanvasRenderingContext2D['textAlign'] = 'start'
   font = ''

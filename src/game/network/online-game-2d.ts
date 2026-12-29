@@ -16,6 +16,7 @@ import { createOnlineShotTracker, drawOnlineShip2D, type RenderShip, type ShipWi
 import { createProjectileInterpolator } from './online-projectile-interpolation'
 import { drawGoldCoin } from './online-gold-coin-2d'
 import { drawDiamond } from './online-diamond-2d'
+import { drawOnlineRumBottles } from './online-rum-bottles-2d'
 import { drawHealthHeart } from './online-health-heart-2d'
 import { createHoldFire } from './hold-fire'
 import { drawCannonProjectile, projectileAlliance, type RenderProjectile } from './online-cannon-projectile-2d'
@@ -178,7 +179,10 @@ export async function startOnlineGame2D(
   const healthDamage = document.createElement('span')
   healthDamage.className = 'health-counter-damage'
   healthDamage.setAttribute('aria-hidden', 'true')
-  health.append(healthIcon, healthValue, healthDamage)
+  const healthHeal = document.createElement('span')
+  healthHeal.className = 'health-counter-heal'
+  healthHeal.setAttribute('aria-hidden', 'true')
+  health.append(healthIcon, healthValue, healthDamage, healthHeal)
   const diamonds = document.createElement('p')
   diamonds.className = 'diamond-counter'
   const diamondIcon = document.createElement('canvas')
@@ -549,6 +553,7 @@ export async function startOnlineGame2D(
       diamonds.hidden = !hasFullFleet
       if (previousOwnHealth !== undefined && own.health < previousOwnHealth) {
         const healthLost = previousOwnHealth - own.health
+        healthHeal.classList.remove('health-counter-heal-active')
         health.classList.remove('health-counter-damaged')
         void health.offsetWidth
         health.classList.add('health-counter-damaged')
@@ -563,6 +568,12 @@ export async function startOnlineGame2D(
           void damageVignette.offsetWidth
           damageVignette.classList.add('damage-vignette-active')
         }
+      } else if (previousOwnHealth !== undefined && own.health > previousOwnHealth) {
+        healthDamage.classList.remove('health-counter-damage-active')
+        healthHeal.textContent = `+${own.health - previousOwnHealth}`
+        healthHeal.classList.remove('health-counter-heal-active')
+        void healthHeal.offsetWidth
+        healthHeal.classList.add('health-counter-heal-active')
       }
       previousOwnHealth = own.health
       healthValue.textContent = `${own.health} / ${own.maxHealth}`
@@ -679,6 +690,8 @@ export async function startOnlineGame2D(
         drawGoldCoin(context, x, y, pixelsPerUnit, now, coin.x * 1.7 + coin.z)
       }
     }
+    const rumBottles = room.state?.rumBottles
+    if (rumBottles) drawOnlineRumBottles(context, rumBottles, camera, pixelsPerUnit, width, height, now)
     resourceEffects.draw(context, now, pixelsPerUnit)
     const chests = room.state?.chests
     if (chests) {

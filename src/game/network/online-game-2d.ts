@@ -643,7 +643,7 @@ export async function startOnlineGame2D(
     context.clearRect(0, 0, width, height)
     const islands = room.state?.islands
     const waterRendered = water?.draw(
-      width, height, camera.x, camera.z, pixelsPerUnit, now, weather.roughnessAt, islands,
+      width, height, camera.x, camera.z, pixelsPerUnit, now, weather.roughnessAt, islands, currentWind,
     )
     if (!waterRendered) {
       context.fillStyle = waterPattern ?? '#0a5269'

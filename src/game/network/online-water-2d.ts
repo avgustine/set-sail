@@ -1,5 +1,6 @@
 import { createCoastalSampler } from './ocean-coast-2d.ts'
 import type { OceanIsland } from './ocean.ts'
+import { getWindVector } from './wind.ts'
 
 const weatherGridSize = 16
 const coastGridSize = 64
@@ -16,18 +17,29 @@ precision highp float;
 #else
 precision mediump float;
 #endif
+const float WAVE_SCALE = 0.10;
+const float NORMAL_STRENGTH = 0.045;
+const float SPEC_POWER = 48.0;
+const float SPEC_INTENSITY = 0.22;
+const float FOAM_THRESHOLD = 0.34;
+const float FOAM_SOFTNESS = 0.25;
+const float WIND_SPEED = 1.0;
+
 uniform vec2 u_resolution;
 uniform vec2 u_viewSize;
 uniform vec2 u_camera;
 uniform float u_pixelsPerUnit;
-uniform float u_time;
+uniform vec2 u_wind;
+uniform vec2 u_drift;
 uniform sampler2D u_weather;
 uniform sampler2D u_coast;
 uniform vec2 u_coastOrigin;
 uniform vec2 u_coastSpan;
 
 float randomCell(vec2 cell) {
-  return fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);
+  vec3 p = fract(vec3(cell.xyx) * 0.13);
+  p += dot(p, p.yzx + 3.33);
+  return fract((p.x + p.y) * p.z);
 }
 
 float noise(vec2 point) {
@@ -38,9 +50,26 @@ float noise(vec2 point) {
     mix(randomCell(cell + vec2(0.0, 1.0)), randomCell(cell + vec2(1.0, 1.0)), blend.x), blend.y);
 }
 
-float layers(vec2 point) {
-  return noise(point) * 0.57 + noise(point * 2.03 + vec2(7.7, 3.1)) * 0.29
-    + noise(point * 4.07 + vec2(2.4, 9.2)) * 0.14;
+float waterHeight(vec2 p, float t) {
+  vec2 wind = u_wind;
+  vec2 acrossWind = vec2(-wind.y, wind.x);
+  vec2 drift = u_drift * WIND_SPEED;
+  vec2 swell = p - drift * 0.045;
+  float height = 0.32 * sin(dot(swell, wind) * 1.1 + t * 0.015)
+    + 0.20 * sin(dot(swell, wind * 0.85 + acrossWind * 0.35) * 1.7)
+    + 0.12 * sin(dot(swell, wind * 0.75 - acrossWind * 0.4) * 2.3);
+
+  mat2 rotation = mat2(0.764842, 0.644218, -0.644218, 0.764842);
+  vec2 point = p * 1.8;
+  vec2 shift = drift * 0.12;
+  float amplitude = 0.18;
+  for (int i = 0; i < 4; i++) {
+    height += amplitude * (noise(point - shift * (1.0 + float(i) * 0.4)) - 0.5);
+    point = rotation * point * 2.0;
+    shift = rotation * shift;
+    amplitude *= 0.5;
+  }
+  return height;
 }
 
 void main() {
@@ -54,42 +83,31 @@ void main() {
   float insideCoast = step(0.0, coastPosition.x) * step(coastPosition.x, 1.0)
     * step(0.0, coastPosition.y) * step(coastPosition.y, 1.0);
   float shallows = texture2D(u_coast, coastUV).r * insideCoast;
-  float time = u_time;
+  vec2 p = world * WAVE_SCALE;
+  float t = length(u_drift) * WIND_SPEED;
+  float eps = 0.06;
+  float hC = waterHeight(p, t);
+  float hX = waterHeight(p + vec2(eps, 0.0), t);
+  float hY = waterHeight(p + vec2(0.0, eps), t);
+  vec2 gradient = vec2(hC - hX, hC - hY) * (1.0 + rough * 0.35);
+  vec3 normal = normalize(vec3(gradient, NORMAL_STRENGTH));
+  vec3 sunDir = normalize(vec3(-0.4, 0.6, 0.7));
+  vec3 viewDir = vec3(0.0, 0.0, 1.0);
+  float diffuse = max(dot(normal, sunDir), 0.0);
+  vec3 halfVec = normalize(sunDir + viewDir);
+  float specular = pow(max(dot(normal, halfVec), 0.0), SPEC_POWER);
 
-  vec2 current = world * 0.11 + vec2(-time * 0.075, time * 0.05);
-  vec2 curl = vec2(
-    layers(current * 0.65 + vec2(4.0, 1.0)),
-    layers(current * 0.65 + vec2(1.0, 8.0))
-  ) - 0.5;
-  vec2 stormMotion = vec2(
-    sin(world.y * 0.17 - time * 1.65),
-    cos(world.x * 0.15 + time * 1.35)
-  );
-  vec2 flow = current + curl * 2.6 + stormMotion * rough * 0.32;
-  float water = layers(flow);
-  float detail = layers(flow * 1.85 + vec2(time * 0.035, -time * 0.045));
-  float shapes = water * 0.72 + detail * 0.28;
-
-  vec3 deepWater = mix(vec3(0.015, 0.20, 0.30), vec3(0.02, 0.15, 0.23), rough);
-  vec3 midWater = mix(vec3(0.025, 0.37, 0.45), vec3(0.035, 0.27, 0.35), rough);
-  vec3 brightWater = mix(vec3(0.07, 0.42, 0.50), vec3(0.06, 0.32, 0.40), rough);
-  deepWater = mix(deepWater, mix(vec3(0.07, 0.50, 0.53), vec3(0.06, 0.34, 0.39), rough), shallows);
-  midWater = mix(midWater, mix(vec3(0.14, 0.68, 0.67), vec3(0.10, 0.49, 0.51), rough), shallows);
-  brightWater = mix(brightWater, mix(vec3(0.40, 0.88, 0.80), vec3(0.24, 0.66, 0.63), rough), shallows);
-  vec3 color = mix(deepWater, midWater, smoothstep(0.37, 0.52, shapes));
-  color = mix(color, brightWater, smoothstep(0.56, 0.68, shapes) * (1.0 - shallows * 0.5));
-
-  float breaks = smoothstep(0.39, 0.61, noise(flow * 1.4 + vec2(6.7, time * 0.025)));
-  float crest = 1.0 - smoothstep(0.006, 0.024, abs(shapes - 0.62));
-  float fineCrest = 1.0 - smoothstep(0.003, 0.014, abs(detail - 0.68));
-  float stormCrest = 1.0 - smoothstep(0.004, 0.021, abs(detail - 0.59));
-  float foam = (crest * breaks * (0.45 + rough * 0.42)
-    + fineCrest * smoothstep(0.42, 0.68, water) * (0.14 + rough * 0.4)
-    + stormCrest * breaks * rough * 0.38);
-  color = mix(color, vec3(0.88, 0.98, 0.94), clamp(foam, 0.0, 0.76));
-  float glint = smoothstep(0.69, 0.79, detail) * smoothstep(0.5, 0.7, water);
-  glint *= 0.5 + 0.5 * sin(time * 1.2 + water * 15.0);
-  color += vec3(0.12, 0.16, 0.13) * glint * (1.0 - rough * 0.5);
+  vec3 deepWater = mix(vec3(7.0, 28.0, 40.0) / 255.0, vec3(0.025, 0.09, 0.14), rough);
+  vec3 midWater = mix(vec3(14.0, 59.0, 74.0) / 255.0, vec3(0.045, 0.17, 0.23), rough);
+  deepWater = mix(deepWater, vec3(0.07, 0.28, 0.31), shallows);
+  midWater = mix(midWater, vec3(0.12, 0.39, 0.40), shallows);
+  float body = clamp(0.35 + hC * 0.3 + diffuse * 0.4, 0.0, 1.0);
+  vec3 color = mix(deepWater, midWater, body);
+  color += vec3(0.70, 0.80, 0.78) * specular * SPEC_INTENSITY;
+  float slope = length(gradient) / eps;
+  float foam = smoothstep(FOAM_THRESHOLD, FOAM_THRESHOLD + FOAM_SOFTNESS, hC)
+    * smoothstep(0.32, 0.52, slope);
+  color = mix(color, vec3(0.45, 0.75, 0.78), foam * 0.3);
   gl_FragColor = vec4(color, 1.0);
 }`
 
@@ -168,7 +186,8 @@ export function createOnlineWater2D(canvas: HTMLCanvasElement) {
   const viewSize = gl.getUniformLocation(program, 'u_viewSize')
   const camera = gl.getUniformLocation(program, 'u_camera')
   const pixelsPerUnit = gl.getUniformLocation(program, 'u_pixelsPerUnit')
-  const time = gl.getUniformLocation(program, 'u_time')
+  const wind = gl.getUniformLocation(program, 'u_wind')
+  const drift = gl.getUniformLocation(program, 'u_drift')
   const coastOrigin = gl.getUniformLocation(program, 'u_coastOrigin')
   const coastSpan = gl.getUniformLocation(program, 'u_coastSpan')
   let coastX = 0
@@ -177,11 +196,15 @@ export function createOnlineWater2D(canvas: HTMLCanvasElement) {
   let coastHeight = 0
   let nextWeatherUpdate = 0
     let previousWeatherFrame = 0
+  let driftX = 0
+  let driftZ = 0
+  let previousWindFrame: number | undefined
 
   function draw(
     width: number, height: number, cameraX: number, cameraZ: number, scale: number, now: number,
     roughnessAt: (x: number, z: number) => number,
     islands?: ReadonlyMap<string, OceanIsland>,
+    currentWind?: { direction: string, speedMS: number },
   ): boolean {
     if (contextLost || gl!.isContextLost() || width <= 0 || height <= 0 || scale <= 0) return false
     const pixelWidth = Math.max(1, Math.round(width))
@@ -248,7 +271,17 @@ export function createOnlineWater2D(canvas: HTMLCanvasElement) {
     gl!.uniform2f(coastOrigin, coastX, coastZ)
     gl!.uniform2f(coastSpan, coastWidth, coastHeight)
     gl!.uniform1f(pixelsPerUnit, scale)
-    gl!.uniform1f(time, now / 1000)
+    const [windX, windZ] = getWindVector(currentWind?.direction ?? 'calm')
+    const hasWind = windX !== 0 || windZ !== 0
+    const directionX = hasWind ? windX : 0.936329
+    const directionZ = hasWind ? windZ : 0.351123
+    const elapsed = previousWindFrame === undefined ? 0 : Math.max(0, Math.min(0.1, (now - previousWindFrame) / 1000))
+    previousWindFrame = now
+    const speed = 0.12 + Math.max(0, Math.min(1, (currentWind?.speedMS ?? 0) / 12)) * 0.3
+    driftX += directionX * speed * elapsed
+    driftZ += directionZ * speed * elapsed
+    gl!.uniform2f(wind, directionX, directionZ)
+    gl!.uniform2f(drift, driftX, driftZ)
     gl!.drawArrays(gl!.TRIANGLE_STRIP, 0, 4)
     return true
   }

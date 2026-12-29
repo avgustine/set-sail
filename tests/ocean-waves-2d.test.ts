@@ -63,3 +63,39 @@ test('water renderer falls back when WebGL is unavailable', () => {
   // Assert
   assert.equal(renderer, undefined)
 })
+
+test('water follows wind changes without resetting drift and remains animated in calm weather', () => {
+  const uniforms = new Map<string, [number, number]>()
+  const gl = new Proxy({}, {
+    get: (_target, name) => {
+      if (name === 'getUniformLocation') return (_program: unknown, uniform: string) => uniform
+      if (name === 'uniform2f') return (uniform: string, x: number, y: number) => uniforms.set(uniform, [x, y])
+      if (name === 'isContextLost') return () => false
+      return () => true
+    },
+  })
+  const canvas = {
+    width: 0, height: 0,
+    getContext: () => gl,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  } as unknown as HTMLCanvasElement
+  const water = createOnlineWater2D(canvas)!
+  const draw = (now: number, direction: string, speedMS: number) =>
+    water.draw(100, 100, 0, 0, 1, now, () => 0, undefined, { direction, speedMS })
+
+  draw(1000, 'e', 12)
+  assert.deepEqual(uniforms.get('u_wind'), [1, 0])
+  assert.deepEqual(uniforms.get('u_drift'), [0, 0])
+  draw(1100, 'e', 12)
+  const east = uniforms.get('u_drift')!
+  draw(1200, 'n', 12)
+  const north = uniforms.get('u_drift')!
+  assert.deepEqual(uniforms.get('u_wind'), [0, -1])
+  assert.equal(north[0], east[0])
+  assert.ok(north[1] < east[1])
+  draw(1300, 'calm', 0)
+  const calm = uniforms.get('u_drift')!
+  assert.ok(calm[0] > north[0] && calm[1] > north[1])
+  water.dispose()
+})

@@ -3,6 +3,14 @@ export type RainContext = Pick<
   'save' | 'restore' | 'beginPath' | 'moveTo' | 'lineTo' | 'stroke' | 'strokeStyle' | 'lineWidth'
 >
 
+export interface RainCloudAnchor {
+    x: number
+    y: number
+    size: number
+    density: number
+    seed: number
+}
+
 function wrap(value: number, size: number): number {
   return ((value % size) + size) % size
 }
@@ -10,6 +18,52 @@ function wrap(value: number, size: number): number {
 function rainRandom(index: number, salt: number): number {
   const value = Math.sin(index * 127.1 + salt * 311.7) * 43758.5453
   return value - Math.floor(value)
+}
+
+export function drawCloudRain2D(
+    context: RainContext,
+    width: number,
+    height: number,
+    clouds: readonly RainCloudAnchor[],
+    wind: readonly [number, number],
+    windStrength: number,
+    time: number,
+): void {
+    if (width <= 0 || height <= 0) return
+
+    let remainingDrops = 220
+    for (const cloud of clouds) {
+        if (remainingDrops <= 0) break
+        if (cloud.density <= 0.15 || cloud.size <= 0) continue
+
+        const curtainWidth = Math.max(24, cloud.size * 0.72)
+        const fallSpan = Math.max(64, cloud.size * 1.15)
+        const dropCount = Math.min(18, remainingDrops, Math.round(cloud.density * 4))
+        if (dropCount <= 0) continue
+
+        context.save()
+        context.beginPath()
+        for (let drop = 0; drop < dropCount; drop++) {
+            const index = cloud.seed * 23 + drop
+            const phase = rainRandom(index, 4) * fallSpan
+            const age = wrap(time * 180 + phase, fallSpan)
+            const opacity = Math.min(1, age / 12, (fallSpan - age) / 18)
+            if (opacity < 0.08) continue
+
+            const x = cloud.x + (rainRandom(index, 5) - 0.5) * curtainWidth +
+                wind[0] * age * 0.16 * windStrength
+            const y = cloud.y + cloud.size * 0.22 + age
+            const length = 6 + rainRandom(index, 6) * 7
+            const slant = length * 0.4 * windStrength
+            context.moveTo(x, y)
+            context.lineTo(x - wind[0] * slant, y + length + wind[1] * length * 0.1)
+        }
+        context.strokeStyle = `rgba(220, 240, 248, ${Math.min(0.52, 0.22 + cloud.density * 0.06)})`
+        context.lineWidth = 0.85
+        context.stroke()
+        context.restore()
+        remainingDrops -= dropCount
+    }
 }
 
 function drawLayer(

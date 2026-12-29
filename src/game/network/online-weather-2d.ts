@@ -1,6 +1,6 @@
 import { createOnlineWeatherSampler } from './online-weather-sampler.ts'
 import { seaRoughness } from './ocean-waves-2d.ts'
-import { drawRain2D } from './online-rain-2d.ts'
+import { drawCloudRain2D, drawRain2D, type RainCloudAnchor } from './online-rain-2d.ts'
 import type { OceanLightningStrike, OceanWeather } from './ocean'
 import { getWindVector } from './wind.ts'
 
@@ -20,6 +20,9 @@ interface HurricanePhaseObservation {
 }
 
 const cloudCellSize = 34
+const cloudSpriteVariantCount = 8
+const cloudSpriteWidth = 192
+const cloudSpriteHeight = 112
 const lightningBoltDuration = 420
 const lightningMarkerDuration = 1050
 
@@ -46,26 +49,69 @@ function cloudRandom(column: number, row: number, salt: number): number {
   return ((value ^ (value >>> 16)) >>> 0) / 0x100000000
 }
 
-function createCloudSprite(storm: boolean): HTMLCanvasElement {
+export function cloudVariantForCell(column: number, row: number): number {
+  return Math.floor(cloudRandom(column, row, 7) * cloudSpriteVariantCount)
+}
+
+export function cloudPuffScale(time: number, phase: number, amplitude: number): number {
+  return 1 + Math.sin(time * 0.62 + phase) * amplitude
+}
+
+export function cloudSpriteOpacity(
+  cloudiness: number,
+  variation: number,
+  isStormCloud: boolean,
+  hurricaneField: number,
+): number {
+  const baseOpacity = isStormCloud ? 0.46 : 0.28
+  const cloudBoost = Math.min(1, Math.max(0, cloudiness)) * 0.25
+  const variationBoost = Math.min(1, Math.max(0, variation)) * 0.06
+  const hurricaneBoost = isStormCloud ? Math.min(1, Math.max(0, hurricaneField)) * 0.08 : 0
+  return Math.min(0.82, baseOpacity + cloudBoost + variationBoost + hurricaneBoost)
+}
+
+export function cloudPuffLayout(
+  variant: number,
+  puff: number,
+  puffCount: number,
+): { x: number, y: number, radius: number } {
+  const progress = (puff + 0.5) / puffCount
+  const envelope = Math.sin(progress * Math.PI)
+  const radius = Math.min(
+    46,
+    19 + envelope * (14 + cloudRandom(variant, puff, 4) * 11) + cloudRandom(variant, puff, 5) * 8,
+  )
+  const rawX = 18 + progress * 156 + (cloudRandom(variant, puff, 1) - 0.5) * 13
+  const rawY = 76 - envelope * (24 + cloudRandom(variant, puff, 2) * 17) +
+    (cloudRandom(variant, puff, 3) - 0.5) * 10
+  const padding = 5.25
+
+  return {
+    x: Math.max(radius + padding, Math.min(cloudSpriteWidth - radius - padding, rawX)),
+    y: Math.max(radius + padding, Math.min(cloudSpriteHeight - radius - padding, rawY)),
+    radius,
+  }
+}
+
+function createCloudSprite(storm: boolean, variant: number): HTMLCanvasElement {
   const canvas = document.createElement('canvas')
-  canvas.width = 192
-  canvas.height = 112
+  canvas.width = cloudSpriteWidth
+  canvas.height = cloudSpriteHeight
   const context = canvas.getContext('2d')
   if (!context) throw new Error('Failed to initialize 2D cloud sprite')
 
-  const puffs = [
-    [35, 67, 31], [66, 51, 42], [102, 43, 45], [139, 54, 41], [164, 70, 29],
-  ] as const
-  for (const [x, y, radius] of puffs) {
+  const puffCount = 4 + Math.floor(cloudRandom(variant, 0, 9) * 4)
+  for (let puff = 0; puff < puffCount; puff++) {
+    const { x, y, radius } = cloudPuffLayout(variant, puff, puffCount)
     const gradient = context.createRadialGradient(x, y, radius * 0.08, x, y, radius)
     if (storm) {
-      gradient.addColorStop(0, 'rgba(72, 89, 106, 0.72)')
-      gradient.addColorStop(0.52, 'rgba(83, 103, 120, 0.58)')
-      gradient.addColorStop(1, 'rgba(83, 103, 120, 0)')
+      gradient.addColorStop(0, 'rgba(128, 145, 158, 0.88)')
+      gradient.addColorStop(0.52, 'rgba(98, 116, 130, 0.72)')
+      gradient.addColorStop(1, 'rgba(79, 98, 112, 0.02)')
     } else {
-      gradient.addColorStop(0, 'rgba(248, 252, 255, 0.76)')
-      gradient.addColorStop(0.48, 'rgba(226, 238, 246, 0.64)')
-      gradient.addColorStop(1, 'rgba(214, 230, 240, 0)')
+      gradient.addColorStop(0, 'rgba(255, 255, 255, 0.92)')
+      gradient.addColorStop(0.48, 'rgba(231, 241, 247, 0.76)')
+      gradient.addColorStop(1, 'rgba(214, 230, 240, 0.02)')
     }
     context.fillStyle = gradient
     context.fillRect(x - radius, y - radius, radius * 2, radius * 2)
@@ -82,12 +128,19 @@ function drawCloudSprite(
   height: number,
   rotation: number,
   opacity: number,
+  puffScale: number,
 ): void {
   context.save()
   context.translate(x, y)
   context.rotate(rotation)
   context.globalAlpha = opacity
-  context.drawImage(sprite, -width / 2, -height / 2, width, height)
+  context.drawImage(
+    sprite,
+    -width * puffScale / 2,
+    -height * puffScale / 2,
+    width * puffScale,
+    height * puffScale,
+  )
   context.restore()
 }
 
@@ -159,8 +212,14 @@ export function createOnlineWeather2D() {
   const sampler = createOnlineWeatherSampler()
   const lightningEffects: LightningEffect[] = []
   const hurricanePhases = new Map<string, HurricanePhaseObservation>()
-  const cloudSprite = createCloudSprite(false)
-  const stormCloudSprite = createCloudSprite(true)
+  const cloudSprites = Array.from(
+    { length: cloudSpriteVariantCount },
+    (_, variant) => createCloudSprite(false, variant),
+  )
+  const stormCloudSprites = Array.from(
+    { length: cloudSpriteVariantCount },
+    (_, variant) => createCloudSprite(true, variant),
+  )
   let weather: OceanWeather | undefined
 
   function update(snapshot: OceanWeather): void {
@@ -203,6 +262,7 @@ export function createOnlineWeather2D() {
     const top = Math.floor((camera.z - height / (2 * pixelsPerUnit) - driftZ) / cloudCellSize) - 1
     const bottom = Math.ceil((camera.z + height / (2 * pixelsPerUnit) - driftZ) / cloudCellSize) + 1
     const activeHurricanes = sampler.hurricanes()
+    const rainClouds: RainCloudAnchor[] = []
 
     for (let row = top; row <= bottom; row++) {
       for (let column = left; column <= right; column++) {
@@ -211,17 +271,30 @@ export function createOnlineWeather2D() {
         const z = (row + 0.25 + cloudRandom(column, row, 2) * 0.5) * cloudCellSize + driftZ
         const distributionAtCloud = sampler.distributionAt(x, z)
         const hurricaneField = activeHurricanes.size > 0 ? sampler.severityAt(x, z) : 0
-        const cloudinessAtCloud = getWeatherStrength2D(distributionAtCloud, hurricaneField).cloudiness
+        const cloudStrength = getWeatherStrength2D(distributionAtCloud, hurricaneField)
+        const cloudinessAtCloud = cloudStrength.cloudiness
         if (cloudinessAtCloud < 0.08) continue
 
         const stormWeight = distributionAtCloud.get('thunderstorm') ?? 0
         const isStormCloud = stormWeight > 0.24 || hurricaneField > 0.18
-        const opacity = cloudinessAtCloud * (0.34 + random * 0.18) *
-          (1 - Math.min(0.7, hurricaneField * 0.55))
+        const opacity = cloudSpriteOpacity(cloudinessAtCloud, random, isStormCloud, hurricaneField)
         const size = (24 + cloudRandom(column, row, 3) * 22) * pixelsPerUnit
         const screenX = width / 2 + (x - camera.x) * pixelsPerUnit
         const screenY = height / 2 + (z - camera.z) * pixelsPerUnit
-        const sprite = isStormCloud ? stormCloudSprite : cloudSprite
+        if (cloudStrength.rainDensity > 0.15) {
+          rainClouds.push({
+            x: screenX,
+            y: screenY,
+            size,
+            density: cloudStrength.rainDensity,
+            seed: column * 4096 + row,
+          })
+        }
+        const variant = cloudVariantForCell(column, row)
+        const sprite = isStormCloud ? stormCloudSprites[variant]! : cloudSprites[variant]!
+        const puffPhase = cloudRandom(column, row, 8) * Math.PI * 2
+        const puffAmplitude = isStormCloud ? 0.075 : 0.045
+        const puffScale = cloudPuffScale(time, puffPhase, puffAmplitude)
         drawCloudSprite(
           context,
           sprite,
@@ -230,10 +303,13 @@ export function createOnlineWeather2D() {
           size,
           size * 0.58,
           Math.sin(time * 0.08 + random * Math.PI * 2) * 0.08,
-          opacity,
+          opacity * (0.94 + (puffScale - 1) * 0.65),
+          puffScale,
         )
       }
     }
+
+    drawCloudRain2D(context, width, height, rainClouds, wind, windStrength, time)
 
     for (const id of hurricanePhases.keys()) {
       if (!activeHurricanes.has(id)) hurricanePhases.delete(id)
@@ -286,15 +362,18 @@ export function createOnlineWeather2D() {
           const puffSize = (6 + progress * 3 + cloudRandom(arm, puff, hurricane.category) * 5) *
             pixelsPerUnit
           const puffOpacity = 0.36 + hurricane.category * 0.025
+          const variant = cloudVariantForCell(arm + hurricane.category * 11, puff)
+          const puffPhase = angle + cloudRandom(arm, puff, hurricane.category + 5) * Math.PI * 2
           drawCloudSprite(
             context,
-            stormCloudSprite,
+            stormCloudSprites[variant]!,
             puffX,
             puffY,
             puffSize,
             puffSize * 0.58,
             angle + Math.PI / 2,
             puffOpacity,
+            cloudPuffScale(time, puffPhase, 0.045 + hurricane.category * 0.004),
           )
         }
       }

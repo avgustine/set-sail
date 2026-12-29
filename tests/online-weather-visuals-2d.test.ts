@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { drawRain2D } from '../src/game/network/online-rain-2d.ts'
-import { lightningBoltIntersectsViewport } from '../src/game/network/online-weather-2d.ts'
+import { drawCloudRain2D, drawRain2D } from '../src/game/network/online-rain-2d.ts'
+import {
+    cloudPuffLayout, cloudPuffScale, cloudSpriteOpacity, cloudVariantForCell, lightningBoltIntersectsViewport,
+} from '../src/game/network/online-weather-2d.ts'
 
 type RainContext = Parameters<typeof drawRain2D>[0]
 
@@ -73,6 +75,90 @@ test('rain streaks keep falling while gust strength oscillates', () => {
 
   // Assert
   assert.ok(yPositions.every((position, index) => index === 0 || position > yPositions[index - 1]!))
+})
+
+test('cloud rain is emitted below rainy cloud anchors only', () => {
+    // Arrange
+    const context = new RecordingContext()
+    const cloud = { x: 120, y: 80, size: 60, density: 1, seed: 3 }
+
+    // Act
+    drawCloudRain2D(context, 800, 600, [cloud], [0, 0], 0, 1)
+
+    // Assert
+    assert.equal(context.strokes.length, 1)
+    assert.ok(context.lineCount > 0)
+    assert.ok(context.segments.every(([x, y]) => x >= 120 - 22 && x <= 120 + 22 && y >= 80 + 13))
+})
+
+test('cloud rain draws nothing without rainy cloud anchors', () => {
+    // Arrange
+    const context = new RecordingContext()
+
+    // Act
+    drawCloudRain2D(context, 800, 600, [], [0, 0], 0, 1)
+
+    // Assert
+    assert.equal(context.strokes.length, 0)
+})
+
+test('cloud sprite variants stay stable per world cell while adding variety', () => {
+    // Arrange
+    const cells = Array.from({ length: 16 }, (_, index) => [index, index * 3] as const)
+
+    // Act
+    const variants = cells.map(([column, row]) => cloudVariantForCell(column, row))
+
+    // Assert
+    assert.equal(cloudVariantForCell(5, 15), cloudVariantForCell(5, 15))
+    assert.ok(variants.every((variant) => variant >= 0 && variant < 8))
+    assert.ok(new Set(variants).size > 1)
+})
+
+test('cloud puff gradients stay inside the cached sprite bounds', () => {
+    // Arrange
+    const layouts = []
+
+    // Act
+    for (let variant = 0; variant < 8; variant++) {
+        for (let puffCount = 4; puffCount <= 7; puffCount++) {
+            for (let puff = 0; puff < puffCount; puff++) {
+                layouts.push(cloudPuffLayout(variant, puff, puffCount))
+            }
+        }
+    }
+
+    // Assert
+    assert.ok(layouts.every(({ x, y, radius }) =>
+        x - radius >= 5 && x + radius <= 187 && y - radius >= 5 && y + radius <= 107))
+})
+
+test('cloud puff scale stays subtle and changes with its phase', () => {
+    // Arrange
+    const scales = Array.from({ length: 14 }, (_, time) => cloudPuffScale(time, 0.7, 0.075))
+
+    // Act
+    const distinctScales = new Set(scales.map((scale) => scale.toFixed(3)))
+
+    // Assert
+    assert.ok(scales.every((scale) => scale >= 0.925 && scale <= 1.075))
+    assert.ok(distinctScales.size > 3)
+})
+
+test('cloud opacity remains visible in light overcast and strengthens for storms', () => {
+    // Arrange
+    const lightCloud = cloudSpriteOpacity(0.08, 0, false, 0)
+    const stormCloud = cloudSpriteOpacity(0.08, 0, true, 0.8)
+    const denseStormCloud = cloudSpriteOpacity(1, 1, true, 1)
+
+    // Act
+    const values = [lightCloud, stormCloud, denseStormCloud]
+
+    // Assert
+    assert.ok(lightCloud >= 0.28)
+    assert.ok(stormCloud > lightCloud)
+    assert.equal(denseStormCloud, 0.82)
+    assert.ok(values.every((opacity) => opacity <= 0.82))
 })
 
 test('lightning flash bounds require the bolt to intersect the viewport', () => {

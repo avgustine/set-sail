@@ -20,7 +20,7 @@ import { createHoldFire } from './hold-fire'
 import { drawCannonProjectile, projectileAlliance, type RenderProjectile } from './online-cannon-projectile-2d'
 import { createOnlineShipTrails2D } from './online-ship-trails-2d'
 import { createOnlineWeather2D } from './online-weather-2d'
-import { createResourceCollectionEffects, snapshotPositions } from './online-resource-effects-2d'
+import { createResourceCollectionEffects, screenSnapshotPositions, snapshotPositions } from './online-resource-effects-2d'
 import { createOnlineWater2D } from './online-water-2d'
 import { shipWaveMotion, smoothSeaValue } from './ocean-waves-2d'
 import {
@@ -660,7 +660,9 @@ export async function startOnlineGame2D(
     }
     if (islands) drawOnlineIslands(context, islands, camera, pixelsPerUnit, width, height, now, currentWind)
     const diamondsInWorld = room.state?.diamonds
-    resourceEffects.updatePositions(room.state?.coins, diamondsInWorld, fullFleetDiamondVisible)
+    const screenCoins = screenSnapshotPositions(room.state?.coins, width, height, camera, pixelsPerUnit)
+    const screenDiamonds = screenSnapshotPositions(diamondsInWorld, width, height, camera, pixelsPerUnit)
+    resourceEffects.updatePositions(screenCoins, screenDiamonds, fullFleetDiamondVisible)
     if (diamondsInWorld && fullFleetDiamondVisible) {
       for (const diamond of diamondsInWorld.values()) {
         const x = width / 2 + (diamond.x - camera.x) * pixelsPerUnit

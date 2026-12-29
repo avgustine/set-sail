@@ -33,6 +33,20 @@ export function snapshotPositions<T extends { x: number, z: number }>(positions:
     return new Map([...positions].map(([id, position]) => [id, { x: position.x, y: position.z }]))
 }
 
+export function screenSnapshotPositions<T extends { x: number, z: number }>(
+    positions: ReadonlyMap<string, T> | undefined,
+    width: number,
+    height: number,
+    camera: { x: number, z: number },
+    pixelsPerUnit: number,
+): Map<string, Position> {
+    if (!positions) return new Map()
+    return new Map([...positions].map(([id, position]) => [id, {
+        x: width / 2 + (position.x - camera.x) * pixelsPerUnit,
+        y: height / 2 + (position.z - camera.z) * pixelsPerUnit,
+    }]))
+}
+
 export function createResourceCollectionEffects() {
   let previousGold: number | undefined
   let previousDiamonds: number | undefined
@@ -79,15 +93,15 @@ export function createResourceCollectionEffects() {
   }
 
   function updatePositions(
-      coins: ReadonlyMap<string, { x: number, z: number }> | undefined,
-      diamonds: ReadonlyMap<string, { x: number, z: number }> | undefined,
+      coins: ReadonlyMap<string, Position> | undefined,
+      diamonds: ReadonlyMap<string, Position> | undefined,
     fullFleet: boolean,
   ): void {
-    previousCoinPositions = snapshotPositions(coins)
-    previousDiamondPositions = fullFleet ? snapshotPositions(diamonds) : new Map()
+      previousCoinPositions = coins ? new Map(coins) : new Map()
+      previousDiamondPositions = fullFleet && diamonds ? new Map(diamonds) : new Map()
   }
 
-  function collectedCoinStart(ownPoint: GoldCollectionEffectPoint, currentCoins: ReadonlyMap<string, Position> | undefined): GoldCollectionEffectPoint {
+    function collectedCoinStart(ownPoint: GoldCollectionEffectPoint, currentCoins: ReadonlyMap<string, unknown> | undefined): GoldCollectionEffectPoint {
     let start = ownPoint
     let nearestDistance = Infinity
     for (const [id, position] of previousCoinPositions) {
@@ -101,7 +115,7 @@ export function createResourceCollectionEffects() {
     return start
   }
 
-  function collectedDiamondStart(ownPoint: GoldCollectionEffectPoint, currentDiamonds: ReadonlyMap<string, Position> | undefined): GoldCollectionEffectPoint {
+    function collectedDiamondStart(ownPoint: GoldCollectionEffectPoint, currentDiamonds: ReadonlyMap<string, unknown> | undefined): GoldCollectionEffectPoint {
     let start = ownPoint
     let nearestDistance = Infinity
     for (const [id, position] of previousDiamondPositions) {

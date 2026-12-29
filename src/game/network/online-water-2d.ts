@@ -18,9 +18,9 @@ precision highp float;
 precision mediump float;
 #endif
 const float WAVE_SCALE = 0.10;
-const float NORMAL_STRENGTH = 0.045;
-const float SPEC_POWER = 48.0;
-const float SPEC_INTENSITY = 0.22;
+const float NORMAL_STRENGTH = 0.0225;
+const float SPEC_POWER = 24.0;
+const float SPEC_INTENSITY = 0.12;
 const float FOAM_THRESHOLD = 0.34;
 const float FOAM_SOFTNESS = 0.25;
 const float WIND_SPEED = 1.0;
@@ -29,6 +29,7 @@ uniform vec2 u_resolution;
 uniform vec2 u_viewSize;
 uniform vec2 u_camera;
 uniform float u_pixelsPerUnit;
+uniform float u_time;
 uniform vec2 u_wind;
 uniform vec2 u_drift;
 uniform sampler2D u_weather;
@@ -50,22 +51,27 @@ float noise(vec2 point) {
     mix(randomCell(cell + vec2(0.0, 1.0)), randomCell(cell + vec2(1.0, 1.0)), blend.x), blend.y);
 }
 
+vec2 windDirection() {
+  float magnitude = length(u_wind);
+  return magnitude < 0.001 ? vec2(1.0, 0.0) : u_wind / magnitude;
+}
+
 float waterHeight(vec2 p, float t) {
-  vec2 wind = u_wind;
+  vec2 wind = windDirection();
   vec2 acrossWind = vec2(-wind.y, wind.x);
   vec2 drift = u_drift * WIND_SPEED;
-  vec2 swell = p - drift * 0.045;
+  vec2 swell = p - drift * 0.045 - wind * t * 0.025;
   float height = 0.32 * sin(dot(swell, wind) * 1.1 + t * 0.015)
     + 0.20 * sin(dot(swell, wind * 0.85 + acrossWind * 0.35) * 1.7)
     + 0.12 * sin(dot(swell, wind * 0.75 - acrossWind * 0.4) * 2.3);
 
   mat2 rotation = mat2(0.764842, 0.644218, -0.644218, 0.764842);
   vec2 point = p * 1.8;
-  vec2 shift = drift * 0.12;
+  vec2 shift = drift * 0.12 + wind * t * 0.15;
   float amplitude = 0.18;
   for (int i = 0; i < 4; i++) {
     height += amplitude * (noise(point - shift * (1.0 + float(i) * 0.4)) - 0.5);
-    point = rotation * point * 2.0;
+    point = rotation * point * 1.65;
     shift = rotation * shift;
     amplitude *= 0.5;
   }
@@ -84,7 +90,7 @@ void main() {
     * step(0.0, coastPosition.y) * step(coastPosition.y, 1.0);
   float shallows = texture2D(u_coast, coastUV).r * insideCoast;
   vec2 p = world * WAVE_SCALE;
-  float t = length(u_drift) * WIND_SPEED;
+  float t = u_time;
   float eps = 0.06;
   float hC = waterHeight(p, t);
   float hX = waterHeight(p + vec2(eps, 0.0), t);
@@ -94,8 +100,17 @@ void main() {
   vec3 sunDir = normalize(vec3(-0.4, 0.6, 0.7));
   vec3 viewDir = vec3(0.0, 0.0, 1.0);
   float diffuse = max(dot(normal, sunDir), 0.0);
+  vec2 wind = windDirection();
+  vec2 acrossWind = vec2(-wind.y, wind.x);
+  vec2 rippleDirA = wind * 0.94 + acrossWind * 0.34;
+  vec2 rippleDirB = wind * 0.76 - acrossWind * 0.65;
+  vec2 drift = u_drift * WIND_SPEED;
+  float phaseA = dot(p - drift * 0.14 - wind * t * 0.08, rippleDirA) * 13.0;
+  float phaseB = dot(p - drift * 0.20 - wind * t * 0.12, rippleDirB) * 19.0;
+  vec2 detailSlope = rippleDirA * (0.05 * cos(phaseA)) + rippleDirB * (0.035 * cos(phaseB));
+  vec3 specularNormal = normalize(vec3(gradient - detailSlope * eps, NORMAL_STRENGTH));
   vec3 halfVec = normalize(sunDir + viewDir);
-  float specular = pow(max(dot(normal, halfVec), 0.0), SPEC_POWER);
+  float specular = pow(max(dot(specularNormal, halfVec), 0.0), SPEC_POWER);
 
   vec3 deepWater = mix(vec3(7.0, 28.0, 40.0) / 255.0, vec3(0.025, 0.09, 0.14), rough);
   vec3 midWater = mix(vec3(14.0, 59.0, 74.0) / 255.0, vec3(0.045, 0.17, 0.23), rough);
@@ -186,6 +201,7 @@ export function createOnlineWater2D(canvas: HTMLCanvasElement) {
   const viewSize = gl.getUniformLocation(program, 'u_viewSize')
   const camera = gl.getUniformLocation(program, 'u_camera')
   const pixelsPerUnit = gl.getUniformLocation(program, 'u_pixelsPerUnit')
+  const time = gl.getUniformLocation(program, 'u_time')
   const wind = gl.getUniformLocation(program, 'u_wind')
   const drift = gl.getUniformLocation(program, 'u_drift')
   const coastOrigin = gl.getUniformLocation(program, 'u_coastOrigin')
@@ -199,6 +215,9 @@ export function createOnlineWater2D(canvas: HTMLCanvasElement) {
   let driftX = 0
   let driftZ = 0
   let previousWindFrame: number | undefined
+  let animationStartedAt: number | undefined
+  let animationTime = 0
+  let nextAnimationDebug = 0
 
   function draw(
     width: number, height: number, cameraX: number, cameraZ: number, scale: number, now: number,
@@ -271,10 +290,17 @@ export function createOnlineWater2D(canvas: HTMLCanvasElement) {
     gl!.uniform2f(coastOrigin, coastX, coastZ)
     gl!.uniform2f(coastSpan, coastWidth, coastHeight)
     gl!.uniform1f(pixelsPerUnit, scale)
+    animationStartedAt ??= now
+    animationTime = Math.max(animationTime, (now - animationStartedAt) / 1000)
+    gl!.uniform1f(time, animationTime)
+    if (import.meta.env?.DEV && animationTime >= nextAnimationDebug) {
+      console.debug('[water] animation time:', animationTime.toFixed(2), 's')
+      nextAnimationDebug = animationTime + 10
+    }
     const [windX, windZ] = getWindVector(currentWind?.direction ?? 'calm')
     const hasWind = windX !== 0 || windZ !== 0
-    const directionX = hasWind ? windX : 0.936329
-    const directionZ = hasWind ? windZ : 0.351123
+    const directionX = hasWind ? windX : 1
+    const directionZ = hasWind ? windZ : 0
     const elapsed = previousWindFrame === undefined ? 0 : Math.max(0, Math.min(0.1, (now - previousWindFrame) / 1000))
     previousWindFrame = now
     const speed = 0.12 + Math.max(0, Math.min(1, (currentWind?.speedMS ?? 0) / 12)) * 0.3

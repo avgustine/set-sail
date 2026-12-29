@@ -8,6 +8,7 @@ export interface OceanPlayer {
   z: number
   angle: number
   gold: number
+  diamonds: number
   health: number
   burning: boolean
   frozen: boolean
@@ -58,6 +59,11 @@ export interface OceanCoin {
   z: number
 }
 
+export interface OceanDiamond {
+  x: number
+  z: number
+}
+
 export interface OceanChest {
   x: number
   z: number
@@ -79,14 +85,20 @@ export interface OceanIsland {
 }
 
 export interface OceanFleetSettings {
-  basicMinionPrice: number
+  basicMinionPriceGold: number
+  minionUpgradePriceDiamonds: number
   requiredGold: number
   maxMinions: number
+  maxMinionLevel: number
 }
 
 export type OceanFleetHireResult =
   | { ok: true, minionId: string }
   | { ok: false, reason: 'unavailable' | 'stage_required' | 'insufficient_gold' | 'fleet_full' | 'no_space' }
+
+export type OceanFleetUpgradeResult =
+  | { ok: true, minionId: string, level: number }
+  | { ok: false, reason: 'unavailable' | 'fleet_incomplete' | 'insufficient_diamonds' | 'max_level' }
 
 export interface OceanLeaderboardEntry {
   id: string
@@ -115,6 +127,7 @@ interface OceanState {
   islands: Map<string, OceanIsland>
   players: Map<string, OceanPlayer>
   coins: Map<string, OceanCoin>
+  diamonds: Map<string, OceanDiamond>
   chests: Map<string, OceanChest>
   icebergs: Map<string, OceanIceberg>
   projectiles: Map<string, OceanProjectile>

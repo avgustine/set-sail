@@ -2,7 +2,8 @@ import { en } from '../../assets/strings/en.ts'
 
 type DebugDirection = 'north' | 'south' | 'east' | 'west'
 type DebugAction =
-  | 'debug_lightning' | 'debug_hurricane' | 'debug_iceberg' | 'debug_gold' | 'debug_teleport' | 'debug_wind'
+  | 'debug_lightning' | 'debug_hurricane' | 'debug_iceberg' | 'debug_gold' | 'debug_full_fleet'
+  | 'debug_full_upgraded_fleet' | 'debug_teleport' | 'debug_wind'
 type DebugPayload = { direction: DebugDirection } | { mode: 'calm' | 'max' }
 
 export function createDebugMenu(
@@ -34,10 +35,20 @@ export function createDebugMenu(
   const events = document.createElement('details')
   const eventsTitle = document.createElement('summary')
   eventsTitle.textContent = en.debugEvents
-  events.append(eventsTitle, hurricane, iceberg)
+  events.append(eventsTitle, lightning, hurricane, iceberg)
   const gold = document.createElement('button')
   gold.type = 'button'
   gold.textContent = en.debugGold
+  const fullFleet = document.createElement('button')
+  fullFleet.type = 'button'
+  fullFleet.textContent = en.debugFullFleet
+  const fullUpgradedFleet = document.createElement('button')
+  fullUpgradedFleet.type = 'button'
+  fullUpgradedFleet.textContent = en.debugFullUpgradedFleet
+  const fleet = document.createElement('details')
+  const fleetTitle = document.createElement('summary')
+  fleetTitle.textContent = en.debugFleet
+  fleet.append(fleetTitle, fullFleet, fullUpgradedFleet)
   const teleport = document.createElement('details')
   const teleportTitle = document.createElement('summary')
   teleportTitle.textContent = en.debugTeleport
@@ -73,7 +84,7 @@ export function createDebugMenu(
   }
   const feedback = document.createElement('p')
   feedback.setAttribute('role', 'status')
-  menu.append(title, lightning, events, gold, teleport, wind, feedback)
+  menu.append(title, gold, events, fleet, teleport, wind, feedback)
   container.append(menu)
 
   coordinates.addEventListener('click', () => {
@@ -91,6 +102,14 @@ export function createDebugMenu(
   iceberg.addEventListener('click', () => {
     feedback.textContent = ''
     onAction('debug_iceberg')
+  })
+  fullFleet.addEventListener('click', () => {
+    feedback.textContent = ''
+    onAction('debug_full_fleet')
+  })
+  fullUpgradedFleet.addEventListener('click', () => {
+    feedback.textContent = ''
+    onAction('debug_full_upgraded_fleet')
   })
   gold.addEventListener('click', () => {
     feedback.textContent = ''

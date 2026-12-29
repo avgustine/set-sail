@@ -1,6 +1,7 @@
 export interface FleetPanelMinion {
   id: string
   name: string
+    level: number
   health: number
   maxHealth: number
 }
@@ -13,11 +14,20 @@ export interface FleetPanelStrings {
   stageRequired: string
   insufficientGold: string
   noSpace: string
+    goldUnitShort: string
+    upgrade: string
+    upgradeUnavailable: string
+    fleetIncomplete: string
+    insufficientDiamonds: string
+    minionsMaxLevel: string
+    level: string
+    diamondUnitShort: string
 }
 
 export function createFleetHireButton(
   container: HTMLElement,
-  strings: Pick<FleetPanelStrings, 'hire' | 'hireUnavailable' | 'fleetFull' | 'stageRequired' | 'insufficientGold' | 'noSpace'>,
+    strings: Pick<FleetPanelStrings,
+        'hire' | 'hireUnavailable' | 'fleetFull' | 'stageRequired' | 'insufficientGold' | 'noSpace' | 'goldUnitShort'>,
   onHire: () => void,
 ) {
   const button = document.createElement('button')
@@ -30,7 +40,7 @@ export function createFleetHireButton(
   function update(price: number, maxMinions: number, minionCount: number, visible: boolean, allowed: boolean) {
     button.hidden = !visible
     button.disabled = !allowed || minionCount >= maxMinions
-    button.textContent = `${strings.hire}: ${price}  1`
+      button.textContent = `1: ${strings.hire} - ${price}${strings.goldUnitShort}`
   }
 
   function showError(reason: string): void {
@@ -48,9 +58,43 @@ export function createFleetHireButton(
   return { button, update, showError, clearError }
 }
 
+export function createFleetUpgradeButton(
+    container: HTMLElement,
+    strings: Pick<FleetPanelStrings,
+        'upgrade' | 'upgradeUnavailable' | 'fleetIncomplete' | 'insufficientDiamonds' | 'minionsMaxLevel' |
+        'diamondUnitShort'>,
+    onUpgrade: () => void,
+) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'fleet-upgrade-button'
+    button.hidden = true
+    button.addEventListener('click', onUpgrade)
+    container.append(button)
+
+    function update(price: number, visible: boolean, allowed: boolean) {
+        button.hidden = !visible
+        button.disabled = !allowed
+        button.textContent = `2: ${strings.upgrade} - ${price}${strings.diamondUnitShort}`
+    }
+
+    function showError(reason: string): void {
+        button.dataset.error = reason === 'fleet_incomplete' ? strings.fleetIncomplete
+            : reason === 'insufficient_diamonds' ? strings.insufficientDiamonds
+                : reason === 'max_level' ? strings.minionsMaxLevel
+                    : strings.upgradeUnavailable
+    }
+
+    function clearError(): void {
+        delete button.dataset.error
+    }
+
+    return { button, update, showError, clearError }
+}
+
 export function createFleetPanel(
   container: HTMLElement,
-  strings: Pick<FleetPanelStrings, 'fleet'>,
+    strings: Pick<FleetPanelStrings, 'fleet' | 'level'>,
 ) {
   const panel = document.createElement('section')
   panel.className = 'fleet-panel'
@@ -79,7 +123,7 @@ export function createFleetPanel(
       row.className = 'fleet-minion'
       const name = document.createElement('span')
       name.className = 'fleet-minion-name'
-      name.textContent = minion.name
+        name.textContent = `${minion.name} · ${strings.level}${minion.level}`
       const health = document.createElement('span')
       health.className = 'fleet-minion-health'
       health.setAttribute('role', 'progressbar')

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { drawShipFire } from '../src/game/network/online-ship-fire-2d.ts'
 import { createOnlineShotTracker, drawOnlineShip2D, getSailTrim } from '../src/game/network/online-ships-2d.ts'
 import type { OceanPlayer } from '../src/game/network/ocean.ts'
 
@@ -146,11 +147,26 @@ test('burning 2D ships draw animated fire and smoke only while burning', () => {
   for (const { normal, burning } of contexts) {
     assert.ok(burning.ellipses > normal.ellipses)
     assert.ok(burning.fills.includes('#f05a24'))
-    assert.ok(burning.fills.includes('#303d3b'))
-    assert.ok(burning.strokes.includes('#ff873b'))
+    assert.ok(burning.fills.includes('#66706d'))
+    assert.ok(!burning.strokes.includes('#ff873b'))
     assert.ok(!normal.fills.includes('#f05a24'))
     assert.ok(!normal.strokes.includes('#ff873b'))
   }
+})
+
+test('ship fire tongues flicker and lean with wind without drawing a perimeter ring', () => {
+  // Arrange
+  const early = new RecordingContext()
+  const later = new RecordingContext()
+
+  // Act
+  drawShipFire(early, 'burning-ship', 2, 0, 0, 0, 10)
+  drawShipFire(later, 'burning-ship', 2, 230, 0.7, -0.2, 10)
+
+  // Assert
+  assert.ok(early.fills.includes('#ffe18a'))
+  assert.ok(!early.strokes.includes('#ff873b'))
+  assert.notDeepEqual(early.linePoints, later.linePoints)
 })
 
 test('sails trim to wind direction and billow more in stronger crosswinds', () => {

@@ -2,7 +2,9 @@ import { en } from '../../assets/strings/en'
 import type { ControlMode } from '../controls'
 import { createDebugMenu } from '../ui/debug-menu'
 import { createLeaderboard } from '../ui/leaderboard'
-import { createFleetPanel, createFleetHireButton, type FleetPanelMinion } from '../ui/fleet-panel'
+import {
+  createFleetPanel, createFleetHireButton, createFleetUpgradeButton, type FleetPanelMinion,
+} from '../ui/fleet-panel'
 import { drawOnlineIcebergs } from './online-icebergs-2d'
 import { drawOnlineIslands } from './online-islands-2d'
 import {
@@ -11,12 +13,15 @@ import {
 } from './online-hit-effects-2d'
 import { createOnlineShotTracker, drawOnlineShip2D, type RenderShip, type ShipWind } from './online-ships-2d'
 import { createProjectileInterpolator } from './online-projectile-interpolation'
+import { drawGoldCoin } from './online-gold-coin-2d'
+import { drawDiamond } from './online-diamond-2d'
+import { createHoldFire } from './hold-fire'
 import { drawCannonProjectile, projectileAlliance, type RenderProjectile } from './online-cannon-projectile-2d'
 import { createOnlineShipTrails2D } from './online-ship-trails-2d'
 import { createOnlineWeather2D } from './online-weather-2d'
 import {
   SHIP_DESTROYED_CODE, type OceanChest, type OceanImpact, type OceanLeaderboardEntry, type OceanLightningStrike,
-  type OceanPlayer, type OceanRoom,
+  type OceanFleetUpgradeResult, type OceanPlayer, type OceanRoom,
 } from './ocean'
 
 interface MovementInput {
@@ -135,6 +140,8 @@ export async function startOnlineGame2D(
   playerName.textContent = nickname
   const score = document.createElement('p')
   const health = document.createElement('p')
+  const diamonds = document.createElement('p')
+  diamonds.className = 'diamond-count'
   const help = document.createElement('p')
   help.textContent = mode === 'keyboard' ? en.onlineKeyboardHelp : en.onlineMouseHelp
   const fireFeedback = document.createElement('p')
@@ -148,21 +155,30 @@ export async function startOnlineGame2D(
   exit.type = 'button'
   exit.className = 'online-exit'
   exit.textContent = en.returnToMenu
-  hud.append(playerName, score, health, help, fireFeedback)
+  hud.append(playerName, score, diamonds, health, help, fireFeedback)
   game.append(canvas, hud, coordinates, exit)
   container.append(game)
 
   const leaderboardScore = { gold: 0 }
   const leaderboard = createLeaderboard(game, nickname, leaderboardScore, room.sessionId)
-  const fleetPanel = createFleetPanel(game, { fleet: en.fleet })
+  const fleetPanel = createFleetPanel(game, { fleet: en.fleet, level: en.level })
   const fleetHireButton = createFleetHireButton(game, {
     hire: en.hire,
+    goldUnitShort: en.goldUnitShort,
     hireUnavailable: en.fleetUnavailable,
     fleetFull: en.fleetFull,
     stageRequired: en.fleetStageRequired,
     insufficientGold: en.fleetInsufficientGold,
     noSpace: en.fleetNoSpace,
   }, () => room.send('fleet_hire'))
+  const fleetUpgradeButton = createFleetUpgradeButton(game, {
+    upgrade: en.upgrade,
+    upgradeUnavailable: en.fleetUpgradeUnavailable,
+    fleetIncomplete: en.fleetIncomplete,
+    insufficientDiamonds: en.fleetInsufficientDiamonds,
+    minionsMaxLevel: en.minionsMaxLevel,
+    diamondUnitShort: en.diamondUnitShort,
+  }, () => room.send('fleet_upgrade'))
   const shipTrails = createOnlineShipTrails2D()
   const weather = createOnlineWeather2D()
   let leaderboardPlayers: OceanLeaderboardEntry[] = []
@@ -175,12 +191,16 @@ export async function startOnlineGame2D(
   let nextInput = 0
   let nextHudUpdate = 0
   let nextWeatherUpdate = 0
+  const holdFire = createHoldFire(300)
   let hasPointer = false
   let pointerX = 0
   let pointerY = 0
   let width = 0
   let height = 0
   let pixelsPerUnit = 1
+  let basePixelsPerUnit = 1
+  let zoomScale = 1
+  let zoomTarget = 1
   let worldSize = 0
   const controller = new AbortController()
   const options = { signal: controller.signal }
@@ -201,7 +221,8 @@ export async function startOnlineGame2D(
     canvas.width = Math.round(width * pixelRatio)
     canvas.height = Math.round(height * pixelRatio)
     context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
-    pixelsPerUnit = Math.min(width, height) / 90
+    basePixelsPerUnit = Math.min(width, height) / 90
+    pixelsPerUnit = basePixelsPerUnit * zoomScale
   }
 
   function getMovement(): MovementInput {
@@ -253,18 +274,35 @@ export async function startOnlineGame2D(
 
   window.addEventListener('keydown', (event) => {
     if (event.code === 'Digit1' && !event.repeat) room.send('fleet_hire')
+    if (event.code === 'Digit2' && !event.repeat) room.send('fleet_upgrade')
     if (event.code === 'Space' && event.target instanceof HTMLButtonElement) return
     if (!['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space'].includes(event.code)) return
     event.preventDefault()
     keys.add(event.code)
-    if (mode === 'keyboard' && event.code === 'Space' && !event.repeat) shoot()
+    if (mode === 'keyboard' && event.code === 'Space') {
+      if (holdFire.press(performance.now())) shoot()
+    }
   }, options)
-  window.addEventListener('keyup', (event) => keys.delete(event.code), options)
-  window.addEventListener('blur', () => keys.clear(), options)
+  window.addEventListener('keyup', (event) => {
+    keys.delete(event.code)
+    if (event.code === 'Space') holdFire.release()
+  }, options)
+  window.addEventListener('blur', () => {
+    keys.clear()
+    holdFire.release()
+  }, options)
   canvas.addEventListener('pointermove', updatePointer, options)
   canvas.addEventListener('pointerdown', (event) => {
     updatePointer(event)
-    if (mode === 'mouse' && event.button === 0) shoot()
+    if (mode === 'mouse' && event.button === 0) {
+      holdFire.press(performance.now())
+      shoot()
+    }
+  }, options)
+  window.addEventListener('pointerup', (event) => {
+    if (event.button === 0) {
+      holdFire.release()
+    }
   }, options)
   window.addEventListener('resize', resize, options)
   resize()
@@ -318,6 +356,11 @@ export async function startOnlineGame2D(
     fleetErrorClearAt = result.ok ? 0 : performance.now() + 3000
     if (result.ok) fleetHireButton.clearError()
     else fleetHireButton.showError(result.reason)
+  })
+  room.onMessage('fleet_upgrade_result', (result: OceanFleetUpgradeResult) => {
+    fleetErrorClearAt = result.ok ? 0 : performance.now() + 3000
+    if (result.ok) fleetUpgradeButton.clearError()
+    else fleetUpgradeButton.showError(result.reason)
   })
   room.onMessage('leaderboard_update', (entries: OceanLeaderboardEntry[]) => {
     leaderboardPlayers = entries
@@ -383,22 +426,48 @@ export async function startOnlineGame2D(
         room.send('move', getMovement())
         nextInput = now + 50
       }
+      if (gameOverAt === undefined &&
+        ((mode === 'keyboard' && keys.has('Space')) || holdFire.state.held)) {
+        if (holdFire.update(now)) shoot()
+      }
+      zoomTarget = own.stage === 0 ? 1.755 : own.stage === 1 ? 1.508 : 1.248
+      zoomScale += (zoomTarget - zoomScale) * (1 - Math.exp(-4 * delta))
+      pixelsPerUnit = basePixelsPerUnit * zoomScale
       score.textContent = `${en.gold}: ${own.gold}`
-      health.textContent = `${en.health}: ${own.health} / ${own.maxHealth}`
       const fleetSettings = room.state.fleetSettings
       const ownMinions: FleetPanelMinion[] = fleetSettings
         ? [...players.values()].filter((ship) => ship.fleetId === room.sessionId && ship.minionLevel > 0)
-          .map((ship) => ({ id: `${ship.name}-${ship.x}-${ship.z}`, name: ship.name, health: ship.health, maxHealth: ship.maxHealth }))
+          .map((ship) => ({
+            id: `${ship.name}-${ship.x}-${ship.z}`, name: ship.name, level: ship.minionLevel,
+            health: ship.health, maxHealth: ship.maxHealth,
+          }))
         : []
+      const ownMinionCount = ownMinions.length
+      diamonds.textContent = `Diamond: ${own.diamonds}`
+      diamonds.hidden = !own.diamonds && !(fleetSettings &&
+        own.stage === fleetSettings.maxMinionLevel - 1 && ownMinionCount >= fleetSettings.maxMinions)
+      health.textContent = `${en.health}: ${own.health} / ${own.maxHealth}`
       if (fleetSettings) {
-        const finalStage = own.stage === 2
+        const finalStage = own.stage === fleetSettings.maxMinionLevel - 1
         const visible = finalStage
         fleetPanel.panel.hidden = !visible
-        fleetHireButton.update(fleetSettings.basicMinionPrice, fleetSettings.maxMinions, ownMinions.length,
-          visible, visible && own.gold - fleetSettings.requiredGold >= fleetSettings.basicMinionPrice)
+        fleetHireButton.update(fleetSettings.basicMinionPriceGold, fleetSettings.maxMinions, ownMinionCount,
+          visible, visible && own.gold - fleetSettings.requiredGold >= fleetSettings.basicMinionPriceGold)
+        const canUpgrade = ownMinions.some((minion) => minion.level < fleetSettings.maxMinionLevel)
+        fleetUpgradeButton.update(fleetSettings.minionUpgradePriceDiamonds,
+          visible && ownMinionCount >= fleetSettings.maxMinions && canUpgrade,
+          own.diamonds >= fleetSettings.minionUpgradePriceDiamonds)
         fleetPanel.update(ownMinions, fleetSettings.maxMinions)
         const hudRight = hud.getBoundingClientRect().right - game.getBoundingClientRect().left
         fleetHireButton.button.style.left = `${hudRight + 8}px`
+        if (game.clientWidth <= 600) {
+          fleetUpgradeButton.button.style.left = `${hudRight + 8}px`
+          fleetUpgradeButton.button.style.top = `${fleetHireButton.button.offsetTop + fleetHireButton.button.offsetHeight + 8}px`
+        } else {
+          fleetUpgradeButton.button.style.left =
+            `${fleetHireButton.button.offsetLeft + fleetHireButton.button.offsetWidth + 8}px`
+          fleetUpgradeButton.button.style.top = '1.35rem'
+        }
         const leaderboardBottom = leaderboard.panel.getBoundingClientRect().bottom
         const gameTop = game.getBoundingClientRect().top
         fleetPanel.panel.style.top = `${leaderboardBottom - gameTop + 15}px`
@@ -425,11 +494,34 @@ export async function startOnlineGame2D(
       context.scale(pixelsPerUnit, pixelsPerUnit)
       context.strokeStyle = 'rgba(255, 255, 255, 0.45)'
       context.lineWidth = 1 / pixelsPerUnit
-      context.strokeRect(-worldSize / 2, -worldSize / 2, worldSize, worldSize)
+      const left = -worldSize / 2
+      const top = -worldSize / 2
+      const cornerRadius = worldSize * 0.2
+      context.beginPath()
+      context.moveTo(left + cornerRadius, top)
+      context.lineTo(left + worldSize - cornerRadius, top)
+      context.quadraticCurveTo(left + worldSize, top, left + worldSize, top + cornerRadius)
+      context.lineTo(left + worldSize, top + worldSize - cornerRadius)
+      context.quadraticCurveTo(left + worldSize, top + worldSize, left + worldSize - cornerRadius, top + worldSize)
+      context.lineTo(left + cornerRadius, top + worldSize)
+      context.quadraticCurveTo(left, top + worldSize, left, top + worldSize - cornerRadius)
+      context.lineTo(left, top + cornerRadius)
+      context.quadraticCurveTo(left, top, left + cornerRadius, top)
+      context.closePath()
+      context.stroke()
       context.restore()
     }
     const islands = room.state?.islands
     if (islands) drawOnlineIslands(context, islands, camera, pixelsPerUnit, width, height, now, currentWind)
+    const diamondsInWorld = room.state?.diamonds
+    if (diamondsInWorld) {
+      for (const diamond of diamondsInWorld.values()) {
+        const x = width / 2 + (diamond.x - camera.x) * pixelsPerUnit
+        const y = height / 2 + (diamond.z - camera.z) * pixelsPerUnit
+        if (x < -8 || x > width + 8 || y < -8 || y > height + 8) continue
+        drawDiamond(context, x, y, pixelsPerUnit, now, diamond.x * 1.3 + diamond.z)
+      }
+    }
     const icebergs = room.state?.icebergs
     if (icebergs) drawOnlineIcebergs(context, icebergs, camera, pixelsPerUnit, width, height, now)
     if (players) shipTrails.draw(context, players, renderShips, camera, pixelsPerUnit, width, height, now)
@@ -439,15 +531,7 @@ export async function startOnlineGame2D(
         const x = width / 2 + (coin.x - camera.x) * pixelsPerUnit
         const y = height / 2 + (coin.z - camera.z) * pixelsPerUnit
         if (x < -5 || x > width + 5 || y < -5 || y > height + 5) continue
-        const pulse = 1 + 0.08 * Math.sin(now / 220 + coin.x * 1.7 + coin.z)
-        context.beginPath()
-        context.arc(x, y, Math.max(2.5, pixelsPerUnit * 0.52) * pulse, 0, Math.PI * 2)
-        context.fillStyle = '#ffd34f'
-        context.fill()
-        context.beginPath()
-        context.arc(x - 1, y - 1, Math.max(1, pixelsPerUnit * 0.16), 0, Math.PI * 2)
-        context.fillStyle = '#fff0a8'
-        context.fill()
+        drawGoldCoin(context, x, y, pixelsPerUnit, now, coin.x * 1.7 + coin.z)
       }
     }
     const chests = room.state?.chests
@@ -499,6 +583,7 @@ export async function startOnlineGame2D(
     weather.draw(context, camera, pixelsPerUnit, width, height, now)
     if (fleetErrorClearAt && now >= fleetErrorClearAt) {
       fleetHireButton.clearError()
+      fleetUpgradeButton.clearError()
       fleetErrorClearAt = 0
     }
     if (clearFireFeedbackAt && now >= clearFireFeedbackAt) {
